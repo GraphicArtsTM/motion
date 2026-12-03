@@ -68,6 +68,7 @@ export type Info = {
 	server: ServerInfo?, -- частный сервер (§5.4)
 	invite: InviteInfo?, -- §15ъ: что вписать в приглашение друзьям (сервер матча)
 	tutorialStep: number?, -- «Обучение» (§5.5): текущий шаг
+	firstTarget: number?, -- §15ь Л5: первая цель игрока (клетка ничьего города)
 }
 
 export type InviteInfo = { psid: string, code: string? } -- §15ъ: сервер матча и код своего матча
@@ -354,6 +355,7 @@ export type ClientState = {
 	travelAt: number,
 	profile: ProfileInfo?, -- профиль (§11.2)
 	tutorialStep: number?, -- «Обучение» (§5.5)
+	firstTarget: number?, -- §15ь Л5: первая цель (ближайший ничей город)
 	leaders: LeadersInfo?, -- таблицы лидеров (§11.5)
 	rules: Modes.Rules,
 	speed: number, -- темп игрового времени: Match.Speed × режим («Блиц» — ×2)
@@ -880,6 +882,7 @@ function ClientState.applyInfo(cs: ClientState, info: Info, now: number): boolea
 	cs.server = info.server
 	cs.invite = info.invite
 	cs.tutorialStep = info.tutorialStep
+	cs.firstTarget = if type(info.firstTarget) == "number" then info.firstTarget else nil
 	cs.floodAt = now
 	local mode = info.mode
 	if mode ~= nil then

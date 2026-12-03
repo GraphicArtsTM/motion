@@ -3450,8 +3450,8 @@ local TABLE: { [string]: Entry } = {
 		en = "Tap free land — your capital goes there. Better away from neighbours.",
 	},
 	["tutorial.hint.expand"] = {
-		ru = "Внизу в АТАКЕ выберите долю войск, затем нажмите на серую ничью землю рядом с собой. Нужно втрое больше земли.",
-		en = "Pick a share in ATTACK on the bottom bar, then tap grey neutral land next to you. Triple your land.",
+		ru = "Внизу в АТАКЕ выберите долю, затем нажмите на серую ничью землю — лучше в сторону 🎯 города в золотом кольце. Нужно втрое больше земли.",
+		en = "Pick a share in ATTACK below, then tap grey neutral land — best towards the 🎯 city in the gold ring. Triple your land.",
 	},
 	["tutorial.hint.hire"] = {
 		ru = "Наймите пехоту: клетка «Пехота» в группе ВОЙСКА внизу (клавиша Z). Войска нужны для атак и обороны.",
@@ -3462,9 +3462,11 @@ local TABLE: { [string]: Entry } = {
 		en = "Pick a building in the BUILD group (keys 1–0) and tap your land: green means OK. On a phone — tap again or «✔ Build».",
 	},
 	["tutorial.hint.city"] = {
-		ru = "Возьмите второй город: доля в АТАКЕ и нажмите на ничей город — жетон на карте. Город соседа — только в войне (Дипломатия).",
-		en = "Take a second city: a share in ATTACK, then tap a neutral city — the token on the map. A neighbour's city needs a war (Diplomacy).",
+		ru = "Возьмите город в золотом кольце 🎯: доля в АТАКЕ и нажмите на него. Город берут только войска. Город соседа — только в войне.",
+		en = "Take the city in the gold ring 🎯: a share in ATTACK, then tap it. Only troops take cities. A neighbour's city needs a war.",
 	},
+	["target.label"] = { ru = "🎯 Цель: %s", en = "🎯 Target: %s" },
+	["target.taken"] = { ru = "✔ Взят: %s", en = "✔ Taken: %s" },
 	["tutorial.hint.strike"] = {
 		ru = "Примените удар генерала: плитка в панели УДАРЫ (клавиши Q / E), на телефоне — кнопка 💥. Удар с целью — затем нажмите на карту.",
 		en = "Use your general's strike: a tile in the STRIKES panel (keys Q / E), on a phone — the 💥 button. A targeted strike — then tap the map.",
@@ -3675,6 +3677,8 @@ local TABLE: { [string]: Entry } = {
 		ru = "Не удалось создать EditableImage. В опубликованной игре включите Allow Mesh / Image APIs (Experience Settings → Security).",
 		en = "Could not create EditableImage. For a published game enable Allow Mesh / Image APIs (Experience Settings → Security).",
 	},
+	["error.map.title"] = { ru = "Карта не загрузилась", en = "The map did not load" },
+	["error.map.retry"] = { ru = "ПОВТОРИТЬ", en = "RETRY" },
 	["error.editable.budget"] = {
 		ru = "Не хватает памяти устройства, чтобы показать карту (лимит EditableImage).",
 		en = "Not enough device memory to show the map (EditableImage budget).",

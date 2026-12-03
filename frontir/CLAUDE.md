@@ -486,6 +486,13 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   `TutorialFocus` (цели — `Tutorial.Focus` / `PhoneFocus`, первая часть пути — в глубину; на касании сначала
   телефонный список), окна `TutorialSkip` / `TutorialDone`. Новый шаг — строка в `Steps`, проверка в
   `MatchSim.tutorialDone`, цели в `Focus` и `PhoneFocus` (тест требует), ключи `tutorial.<шаг>` и `tutorial.hint.<шаг>`.
+- §15ь Л5 первые 60 секунд: в обучении выбор столицы игроком → `m.phaseLeft = 0` (игра со следующего шага); кто
+  выбрал сам — `m.manualPick`, автоподбор — событие `tutorial` с `auto` → `Analytics.autoPick` (`TutorialAutoPick`),
+  в воронку не идёт. Первая цель — чистый `FirstTarget.find` (своя и ничья суша, реки можно), `MatchSim.findTarget` /
+  `stepTargets` (`m.firstTarget`, событие `targetTaken`; обучение — до шага «city», иначе `Tutorial.Target.GuideSec`)
+  → `firstTarget` в info (`cs.firstTarget`) → `UI/TargetGuide` (кольцо и подпись на canvas, новичку — рамка
+  `TargetFocus` у `CommandBar.Attack` до первой атаки). Карта не создалась — `MapRenderer.fallback` (пустой холст,
+  интерфейс строится) + плашка `FrontirMapError` с «ПОВТОРИТЬ» (`teardown` → `runSession(mapId, true)`).
 
 ## Звук и музыка (этап 10б)
 - Файлы звуков генерирует `tools/sfx_gen` (`tools/lib/Synth`, `tools/lib/SoundBank`) в `assets/audio`; в игру —

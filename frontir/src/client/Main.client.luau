@@ -66,6 +66,7 @@ local AttackPanel = require(UI:WaitForChild("AttackPanel"))
 local LobbyScreen = require(UI:WaitForChild("LobbyScreen"))
 local SirenPanel = require(UI:WaitForChild("SirenPanel"))
 local TaskCard = require(UI:WaitForChild("TaskCard"))
+local TargetGuide = require(UI:WaitForChild("TargetGuide"))
 local NationWindow = require(UI:WaitForChild("NationWindow"))
 local FinalePanel = require(UI:WaitForChild("FinalePanel"))
 local DefeatScreen = require(UI:WaitForChild("DefeatScreen"))
@@ -216,24 +217,65 @@ local function runSession(mapId: string, resync: boolean)
 	Session.track(gui)
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	local view, createError, details = MapRenderer.create(viewport, map, colors)
-	if view == nil then
-		local message = Instance.new("TextLabel")
-		message.Name = "MapError"
-		message.AnchorPoint = Vector2.new(0.5, 0.5)
-		message.Position = UDim2.fromScale(0.5, 0.5)
-		message.Size = UDim2.new(0.8, 0, 0, 120)
-		message.BackgroundColor3 = Theme.Colors.PanelBg
-		message.BorderSizePixel = 0
-		message.TextWrapped = true
-		message.FontFace = Theme.Font
-		message.TextSize = 18
-		message.TextColor3 = Theme.Colors.Alert
-		message.Text =
-			Strings.get(if createError == "Budget" then "error.editable.budget" else "error.editable.disabled", lang)
-		message.Parent = viewport
+	local created, createError, details = MapRenderer.create(viewport, map, colors)
+	local view: MapRenderer.MapView
+	if created ~= nil then
+		view = created
+	else
+		-- §15ь Л5: карта не создалась — интерфейс всё равно строим (меню, хаб, обучение), карта — пустое море,
+		-- сверху плашка с причиной и «ПОВТОРИТЬ» (снять сессию и загрузить карту заново).
 		warn("[Frontir] карта не отрисована:", createError, details)
-		return
+		view = MapRenderer.fallback(viewport, map)
+		local errorGui = Instance.new("ScreenGui")
+		errorGui.Name = "FrontirMapError"
+		errorGui.ResetOnSpawn = false
+		errorGui.DisplayOrder = 5 -- над меню и окнами
+		errorGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		Session.track(errorGui)
+		UiScale.attach(errorGui)
+		local box = Instance.new("Frame")
+		box.Name = "MapError"
+		box.AnchorPoint = Vector2.new(0.5, 0)
+		box.Position = UDim2.new(0.5, 0, 0, 8)
+		box.Size = UDim2.fromOffset(460, 0)
+		box.AutomaticSize = Enum.AutomaticSize.Y
+		box.BackgroundColor3 = Theme.Colors.PanelBg
+		box.BorderSizePixel = 0
+		box.Parent = errorGui
+		local boxCorner = Instance.new("UICorner")
+		boxCorner.CornerRadius = UDim.new(0, 12)
+		boxCorner.Parent = box
+		MenuKit.stroke(box, Theme.Colors.Alert, 2)
+		MenuKit.pad(box, 14, 10)
+		MenuKit.list(box, 8, false, Enum.HorizontalAlignment.Center)
+		MenuKit.label(box, Strings.get("error.map.title", lang), 18, Theme.Colors.Alert, true, 1)
+		local reason = MenuKit.wrapLabel(
+			box,
+			Strings.get(if createError == "Budget" then "error.editable.budget" else "error.editable.disabled", lang),
+			14,
+			Theme.Colors.Text,
+			2
+		)
+		reason.TextXAlignment = Enum.TextXAlignment.Center
+		local retry = MenuKit.button(box, Strings.get("error.map.retry", lang), "primary", 44, 3)
+		retry.Name = "Retry"
+		local retried = false
+		Session.connect(retry.Activated, function()
+			if retried then
+				return
+			end
+			retried = true
+			task.defer(function()
+				teardown()
+				runSession(mapId, true)
+			end)
+		end)
+		local function fitError()
+			box.Size = UDim2.fromOffset(math.min(460, UiScale.size(errorGui).X - 32), 0)
+		end
+		UiScale.onResize(errorGui, fitError)
+		errorGui.Parent = player:WaitForChild("PlayerGui")
+		fitError() -- узкий телефон: плашка не шире экрана
 	end
 
 	local camera = Camera2D.new(map.width, map.height, viewport)
@@ -417,6 +459,8 @@ local function runSession(mapId: string, resync: boolean)
 	local taskCard = TaskCard.new(hudGui, view.canvas, cs, map, provinces, lang, send, function(cell: number)
 		toFront(cell % map.width + 0.5, cell // map.width + 0.5)
 	end)
+	-- §15ь Л5: первая цель — кольцо у ближайшего ничьего города, новичку — пульс кнопки атаки.
+	local targetGuide = TargetGuide.new(hudGui, view.canvas, cs, map, provinces, lang)
 	-- §15ф Ф2: панель «АТАКИ» справа (свои и на вас) и фишки своих атак над полосой.
 	local attackPanel = AttackPanel.new(hudGui, cs, lang, send, function(cell: number)
 		toFront(cell % map.width + 0.5, cell // map.width + 0.5)
@@ -1228,6 +1272,7 @@ local function runSession(mapId: string, resync: boolean)
 		end,
 	})
 	onSent = function(cell: number, percent: number)
+		targetGuide.onAttack() -- §15ь Л5
 		local v = hud.values()
 		feedback.sent(cell, percent, if v ~= nil then v.people else 0)
 	end
@@ -2302,6 +2347,7 @@ local function runSession(mapId: string, resync: boolean)
 			strikeFx.onEvents(events) -- удары и разрушения (§15х ч.7)
 			spectacle.onEvents(events) -- гибель кораблей, салют победы (§15х ч.9)
 			taskCard.onEvents(events) -- §15й Й1: задача выполнена / не успели
+			targetGuide.onEvents(events) -- §15ь Л5: первая цель взята
 			feedback.onEvents(events) -- §15й Й4: «Готово!», монеты
 			defeat.onEvents(events) -- §15й Й5: «Держава пала»
 			worldPanel.onEvents(events) -- баннер события
@@ -2766,6 +2812,7 @@ local function runSession(mapId: string, resync: boolean)
 		markerLayer.update(now, camera.state)
 		siren.update(now)
 		taskCard.update(now, camera.state)
+		targetGuide.update(now, camera.state)
 		finalePanel.update(now)
 		nationWin.update(now)
 		feedback.update(now, camera.state)

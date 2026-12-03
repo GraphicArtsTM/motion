@@ -43,6 +43,7 @@ local FrontForecast = require("./FrontForecast")
 local Fronts = require("./Fronts")
 local Grid = require("./Grid")
 local Finale = require("./Finale")
+local FirstTarget = require("./FirstTarget")
 local MapData = require("./MapData")
 local MatchTasks = require("./MatchTasks")
 local Modes = require("./Modes")
@@ -143,7 +144,8 @@ export type MatchEvent =
 	| { kind: "flood", step: number, cells: number } -- «Потоп» (§5.3): вода поднялась
 	| { kind: "boost", nation: number, boost: string, cell: number? } -- буст магазина (§11.1)
 	| { kind: "arsenal", nation: number, item: string, cell: number? } -- предмет Арсенала (§15л ч.6)
-	| { kind: "tutorial", nation: number, step: number } -- «Обучение» (§5.5): шаг пройден
+	| { kind: "tutorial", nation: number, step: number, auto: boolean? } -- «Обучение» (§5.5): шаг пройден
+	| { kind: "targetTaken", nation: number, cell: number } -- §15ь Л5: первая цель взята
 	| { kind: "tutorialDone", nation: number }
 	| { kind: "intel", nation: number, target: number }
 	-- Генералы (§6.15, этап 7в-2): применена способность (target — держава в клетке цели, 0 — нет)
@@ -363,6 +365,8 @@ export type Match = {
 	flood: { step: number, nextAt: number }, -- «Потоп» (§5.3): ступень воды, когда следующая (часы матча)
 	tutorialStep: number, -- «Обучение» (§5.5): текущий шаг (1..6), 7 — пройдено
 	tutorialStart: number, -- клеток игрока на старте (для шага «Расширение»)
+	manualPick: { [number]: boolean }, -- §15ь Л5: кто выбрал столицу сам (а не автоподбором)
+	firstTarget: { [number]: number }, -- §15ь Л5: первая цель игрока — ближайший ничей город
 	settings: ServerSettings.Settings?, -- настройки частного сервера (§5.4); nil — обычный сервер
 	-- Магазин и профиль (§11.1, §11.2, этап 9а): перки геймпассов, бусты за матч, открытые генералы.
 	perks: { [number]: Shop.Perks },
@@ -551,6 +555,8 @@ function MatchSim.new(map: MapData, seed: number): Match
 		flood = { step = 0, nextAt = Config.Flood.EverySec },
 		tutorialStep = 1,
 		tutorialStart = 0,
+		manualPick = {},
+		firstTarget = {},
 		settings = nil,
 		perks = {},
 		boostsUsed = {},
@@ -970,7 +976,12 @@ local function stepTutorial(m: Match)
 	for _, n in m.nations do
 		if not n.isBot and n.alive then
 			while m.tutorialStep <= #Config.Tutorial.Steps and MatchSim.tutorialDone(m, n, m.tutorialStep) do
-				table.insert(m.events, { kind = "tutorial", nation = n.id, step = m.tutorialStep })
+				-- §15ь Л5: шаг «Старт» после автоподбора столицы — с пометкой auto (в аналитике — отдельно).
+				local auto = Config.Tutorial.Steps[m.tutorialStep] == "start" and not m.manualPick[n.id]
+				table.insert(
+					m.events,
+					{ kind = "tutorial", nation = n.id, step = m.tutorialStep, auto = if auto then true else nil }
+				)
 				m.tutorialStep += 1
 				m.infoDirty = true
 				if m.tutorialStep > #Config.Tutorial.Steps then
@@ -978,6 +989,53 @@ local function stepTutorial(m: Match)
 				end
 			end
 			return -- обучение — для одного игрока
+		end
+	end
+end
+
+-- §15ь Л5: первая цель державы n — ближайший ничей город от столицы (nil — нет в пределах поиска).
+function MatchSim.findTarget(m: Match, n: Nation)
+	local cap = n.capital
+	local cell = if cap ~= nil and n.alive
+		then FirstTarget.find(m.grid, m.map, n.id, cap, Config.Tutorial.Target.SearchCells)
+		else nil
+	if m.firstTarget[n.id] ~= cell then
+		if cell ~= nil then
+			m.firstTarget[n.id] = cell
+		else
+			m.firstTarget[n.id] = nil
+		end
+		m.infoDirty = true
+	end
+end
+
+-- Нужна ли ещё первая цель: в обучении — до шага «Город», в обычном матче — первые Target.GuideSec секунд.
+local function targetWanted(m: Match): boolean
+	if m.rules.tutorial then
+		local city = table.find(Config.Tutorial.Steps, "city") or 0
+		return m.tutorialStep <= city
+	end
+	return m.time < Config.Tutorial.Target.GuideSec
+end
+
+-- Цель взята игроком — событие и снять; взята другим — искать новую; время вышло — снять.
+local function stepTargets(m: Match)
+	if next(m.firstTarget) == nil then
+		return
+	end
+	local wanted = targetWanted(m)
+	for id, cell in m.firstTarget do
+		local n = m.nations[id]
+		local owner = Grid.getOwner(m.grid, cell)
+		if n == nil or not n.alive or not wanted then
+			m.firstTarget[id] = nil
+			m.infoDirty = true
+		elseif owner == id then
+			table.insert(m.events, { kind = "targetTaken", nation = id, cell = cell })
+			m.firstTarget[id] = nil
+			m.infoDirty = true
+		elseif owner ~= 0 or not Grid.isCity(m.grid, cell) then
+			MatchSim.findTarget(m, n)
 		end
 	end
 end
@@ -1415,6 +1473,11 @@ function MatchSim.finishPick(m: Match)
 			end
 		end
 	end
+	for _, n in order do
+		if not n.isBot then
+			MatchSim.findTarget(m, n)
+		end
+	end
 	m.phase = "Play"
 	m.phaseLeft = 0
 	m.time = 0
@@ -1612,6 +1675,10 @@ function MatchSim.applyIntent(m: Match, nationId: number, intent: Types.Intent):
 			return false, err
 		end
 		n.capital = intent.cell
+		m.manualPick[nationId] = true
+		if m.rules.tutorial and not n.isBot then
+			m.phaseLeft = 0 -- §15ь Л5: в обучении столица подтверждена — игра начинается со следующего шага
+		end
 		m.infoDirty = true
 		return true, nil
 	end
@@ -8162,6 +8229,7 @@ function MatchSim.step(m: Match, dt: number)
 	stepRadarIntel(m) -- радар — постоянная разведка (§6.11а)
 	stepFlood(m) -- «Потоп» (§5.3)
 	stepTutorial(m) -- «Обучение» (§5.5)
+	stepTargets(m) -- §15ь Л5: первая цель
 	stepFleet(m, simDt)
 	stepPassages(m) -- §15у: отряды через союзников
 	stepAir(m, simDt)

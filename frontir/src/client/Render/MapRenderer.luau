@@ -200,4 +200,36 @@ function MapRenderer.create(parent: GuiObject, map: MapData, colors: buffer): (M
 		nil
 end
 
+-- §15ь Л5: карта без картинки (EditableImage не создался) — пустой холст того же размера. Слои карты (города,
+-- юниты, подписи) и весь интерфейс работают как обычно, цвета клеток просто не рисуются; Main показывает плашку
+-- с причиной и «Повторить».
+function MapRenderer.fallback(parent: GuiObject, map: MapData): MapView
+	local canvas = Instance.new("Frame")
+	canvas.Name = "MapCanvas"
+	canvas.BackgroundTransparency = 1
+	canvas.BorderSizePixel = 0
+	canvas.Active = false
+	canvas.Parent = parent
+	local lastZoom = -1
+	return {
+		canvas = canvas,
+		chunkCount = 0,
+		memoryBytes = 0,
+		setView = function(zoom: number, offsetX: number, offsetY: number)
+			canvas.Position = UDim2.fromOffset(offsetX, offsetY)
+			if zoom ~= lastZoom then
+				lastZoom = zoom
+				canvas.Size =
+					UDim2.fromOffset(CameraMath.cellEdge(zoom, map.width), CameraMath.cellEdge(zoom, map.height))
+			end
+		end,
+		setCellColor = function(_x: number, _y: number, _r: number, _g: number, _b: number) end,
+		flush = function() end,
+		blit = function(_colors: buffer) end,
+		destroy = function()
+			canvas:Destroy()
+		end,
+	}
+end
+
 return table.freeze(MapRenderer)

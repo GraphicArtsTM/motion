@@ -62,8 +62,8 @@ function AudioCues.cueOf(e: { [string]: any }, me: number?): string?
 		return "Notify"
 	elseif kind == "tutorialDone" and mine then
 		return "Victory" -- §15ь Л4: обучение пройдено
-	elseif kind == "tutorial" and mine then
-		return "Coin" -- §15ь Л4: шаг обучения пройден
+	elseif (kind == "tutorial" or kind == "targetTaken") and mine then
+		return "Coin" -- §15ь Л4: шаг обучения пройден; Л5: первая цель взята
 	elseif (kind == "underdog" or (kind == "trophy" and e.capital == true)) and mine then
 		return "Victory" -- §15й Й2: фанфары — «Триумф» и «Давид и Голиаф»
 	elseif

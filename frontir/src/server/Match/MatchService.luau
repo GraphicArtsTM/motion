@@ -179,6 +179,7 @@ function MatchService.start(firstMap: MapData, loadMap: (mapId: string) -> MapDa
 				then { psid = game.PrivateServerId, code = privateCode }
 				else nil,
 			tutorialStep = if m.rules.tutorial then m.tutorialStep else nil, -- «Обучение» (§5.5)
+			firstTarget = if id ~= nil then m.firstTarget[id] else nil, -- §15ь Л5: первая цель игрока
 			server = if settings ~= nil
 				then {
 					settings = settings,
@@ -1981,10 +1982,16 @@ function MatchService.start(firstMap: MapData, loadMap: (mapId: string) -> MapDa
 				for _, e in events do
 					-- Воронка обучения (аналитика, этап 10в).
 					local step = Analytics.funnel(e)
-					if step ~= nil then
+					local autoPick = Analytics.autoPick(e, m.rules.mode) -- §15ь Л5: автоподбор — отдельно
+					if step ~= nil or autoPick ~= nil then
 						for player, id in nationOf do
 							if id == (e :: any).nation then
-								Telemetry.funnel(player, step)
+								if step ~= nil then
+									Telemetry.funnel(player, step)
+								end
+								if autoPick ~= nil then
+									Telemetry.custom(player, autoPick)
+								end
 							end
 						end
 					end

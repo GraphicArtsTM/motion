@@ -12,6 +12,7 @@
 	- Leave — игрок вышел (минута матча); поля: фаза, генерал, место по суше (на закрытый тест генерал вместо режима;
 	  режим — в TutorialSkip и других событиях).
 	- TutorialSkip — вышел из обучения, не пройдя его (номер шага).
+	- TutorialAutoPick — столицу в обучении выбрал автоподбор (§15ь Л5); шаг 1 воронки — только ручной выбор.
 	- Воронка обучения: шаги 1..N (Config.Tutorial.Steps) и N+1 — «пройдено».
 ]]
 
@@ -114,11 +115,22 @@ function Analytics.funnel(e: any): FunnelStep?
 	end
 	local steps = Config.Tutorial.Steps
 	if e.kind == "tutorial" and type(e.step) == "number" and steps[e.step] ~= nil then
+		if e.auto == true then
+			return nil -- §15ь Л5: «Старт» автоподбором — не шаг воронки, а запись TutorialAutoPick
+		end
 		return { step = e.step, name = steps[e.step] } -- пройден шаг e.step
 	elseif e.kind == "tutorialDone" then
 		return { step = #steps + 1, name = "done" }
 	end
 	return nil
+end
+
+-- §15ь Л5: столицу в обучении выбрал автоподбор (игрок не нажал на карту) — отдельная запись.
+function Analytics.autoPick(e: any, mode: string): Record?
+	if type(e) ~= "table" or e.kind ~= "tutorial" or e.auto ~= true then
+		return nil
+	end
+	return { name = "TutorialAutoPick", value = 1, fields = { mode } }
 end
 
 return table.freeze(Analytics)
