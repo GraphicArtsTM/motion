@@ -87,6 +87,8 @@ export type CommandBar = {
 	armyLabel: TextLabel, -- §15й Й4: «+N» над готовыми войсками
 	drawerOpen: () -> boolean,
 	closeDrawer: () -> (),
+	-- §15ь Л12: телефон — карточка страны занимает место полосы (полоса скрыта, пока она открыта).
+	setHidden: (on: boolean) -> (),
 }
 
 local CommandBar = {}
@@ -761,9 +763,10 @@ function CommandBar.new(gui: ScreenGui, _cs: ClientState, lang: Strings.Lang, de
 	fit()
 
 	local nextAt = 0
+	local hidden = false
 	local function update(now: number)
 		local v = deps.values()
-		local on = v ~= nil and deps.build.canBuild()
+		local on = v ~= nil and deps.build.canBuild() and not hidden
 		if root.Visible ~= on then
 			root.Visible = on
 			if not on then
@@ -923,6 +926,9 @@ function CommandBar.new(gui: ScreenGui, _cs: ClientState, lang: Strings.Lang, de
 			if drawerOpen ~= nil then
 				setDrawer(nil)
 			end
+		end,
+		setHidden = function(on: boolean)
+			hidden = on
 		end,
 	}
 end

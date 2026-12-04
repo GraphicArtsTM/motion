@@ -721,6 +721,37 @@ function MapTooltip.new(
 		return if action ~= nil then head .. "\n" .. action else head
 	end
 
+	-- §15ь Л12: нижний край верхних панелей над отрезком [x0, x1] (условные px): видимые элементы HUD, прижатые к
+	-- верху экрана и не выше TopPanelMaxShare его высоты. Пересчёт не чаще TopScanSec.
+	local topCache: { { x0: number, x1: number, bottom: number } } = {}
+	local topAt = -math.huge
+	local function topEdge(x0: number, x1: number, now: number): number
+		local f = UiScale.factor()
+		if now - topAt >= Config.Render.Tooltip.TopScanSec then
+			topAt = now
+			table.clear(topCache)
+			local origin = gui.AbsolutePosition
+			local maxH = UiScale.size(gui).Y * Config.Render.Tooltip.TopPanelMaxShare
+			for _, child in gui:GetChildren() do
+				if child == box or not child:IsA("GuiObject") or not child.Visible then
+					continue
+				end
+				local pos = (child.AbsolutePosition - origin) / f
+				local size = child.AbsoluteSize / f
+				if pos.Y <= Config.Render.Tooltip.TopTouchPx and size.Y > 0 and size.Y <= maxH and size.X > 0 then
+					table.insert(topCache, { x0 = pos.X, x1 = pos.X + size.X, bottom = pos.Y + size.Y })
+				end
+			end
+		end
+		local edge = 8
+		for _, r in topCache do
+			if r.x1 > x0 and r.x0 < x1 then
+				edge = math.max(edge, r.bottom + 6)
+			end
+		end
+		return edge
+	end
+
 	local lastCell, lastPercent, lastAt = -1, -1, 0
 	local lastX, lastY = 0, 0
 	local function show(cell: number?, x: number, y: number, percent: number)
@@ -741,6 +772,11 @@ function MapTooltip.new(
 		local size = box.AbsoluteSize / UiScale.factor()
 		local bx = if x + 18 + size.X > screen.X - 8 then math.max(8, x - 18 - size.X) else x + 18
 		local by = if y + 18 + size.Y > screen.Y - 8 then math.max(8, y - 18 - size.Y) else y + 18
+		-- §15ь Л12: не залезает под верхнюю панель (таймер, карточка задачи, места) — ниже её нижнего края.
+		local top = topEdge(bx, bx + size.X, now)
+		if by < top then
+			by = math.min(top, math.max(8, screen.Y - 8 - size.Y))
+		end
 		box.Position = UDim2.fromOffset(bx, by)
 		box.Visible = true
 	end

@@ -7,6 +7,9 @@
 	таймер идёт сам (ClientState.taskLeft); события taskNew / taskDone / taskFailed — сразу.
 	§15ь Л10: одна активная цель — сразу под таймером (вне счёта карточек HudFocus), кнопка «📍 Показать на карте» видна
 	у задачи любого вида.
+	§15ь Л12: одна главная кнопка по ситуации (чистый TaskAction): «Нанять пехоту» → «Найм…» → «📍 К городу» →
+	«Отправить N силы» (разовый приказ, общий процент не меняется; первое нажатие — подтверждение «уйдёт N силы и M
+	людей»). Вторая — «Сменить цель» (показать варианты первого города). На телефоне плашки прогноза под кольцом нет.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +24,7 @@ local MapData = require(Shared:WaitForChild("MapData"))
 local OrderPreview = require(Shared:WaitForChild("OrderPreview"))
 local Provinces = require(Shared:WaitForChild("Provinces"))
 local Strings = require(Shared:WaitForChild("Strings"))
+local TaskAction = require(Shared:WaitForChild("TaskAction"))
 
 local MenuKit = require(script.Parent:WaitForChild("MenuKit"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
@@ -40,8 +44,13 @@ export type TaskCard = {
 local ICONS: { [string]: string } = { City = "City", Land = "land", Build = "build", Front = "army" }
 local KEYS: { [string]: string } = { Barracks = "2", Factory = "3", Housing = "4" }
 
--- §15ь Л6: доля атаки (ползунок полосы) — прочитать и поставить.
-export type AttackShare = { percent: () -> number, setPercent: (p: number) -> () }
+-- §15ь Л6, Л12: доля атаки (только прочитать — приказ карточки разовый), найм пехоты и «Сменить цель».
+export type AttackShare = {
+	percent: () -> number,
+	people: () -> number, -- люди дома (уйдут с приказом людьми × долю)
+	hireInfantry: () -> (),
+	changeTarget: { available: () -> boolean, active: () -> boolean, toggle: () -> () },
+}
 
 local TaskCard = {}
 
@@ -156,7 +165,7 @@ function TaskCard.new(
 	force.Name = "Force"
 	force.RichText = true
 	force.Visible = false
-	-- Ряд 5: «Поставить 50%» и «📍 К <город>» (кнопки — над невидимой кнопкой «к цели» во всю карточку).
+	-- Ряд 5: главная кнопка по ситуации и «Сменить цель» (кнопки — над невидимой кнопкой «к цели» во всю карточку).
 	local actions = Instance.new("Frame")
 	actions.Name = "Actions"
 	actions.BackgroundTransparency = 1
@@ -165,18 +174,23 @@ function TaskCard.new(
 	actions.Visible = false
 	actions.Parent = body
 	MenuKit.list(actions, 6, true)
-	local suggestBtn = MenuKit.button(actions, "", "primary", 30, 1)
-	suggestBtn.Name = "SetPercent"
-	suggestBtn.Size = UDim2.new(0.5, -3, 0, 30)
-	suggestBtn.TextSize = 13
-	suggestBtn.ZIndex = 3
-	local gotoBtn = MenuKit.button(actions, "", "normal", 30, 2)
-	gotoBtn.Name = "GoTo"
-	gotoBtn.Size = UDim2.new(0.5, -3, 0, 30)
-	gotoBtn.TextSize = 13
-	gotoBtn.TextTruncate = Enum.TextTruncate.AtEnd
-	gotoBtn.ZIndex = 3
-	local suggested: number? = nil
+	local mainBtn = MenuKit.button(actions, "", "primary", 30, 1)
+	mainBtn.Name = "Main"
+	mainBtn.Size = UDim2.new(1, 0, 0, 30)
+	mainBtn.TextSize = 13
+	mainBtn.TextTruncate = Enum.TextTruncate.AtEnd
+	mainBtn.ZIndex = 3
+	local mainColor = mainBtn.BackgroundColor3
+	local switchBtn = MenuKit.button(actions, t("task.changeTarget"), "normal", 30, 2)
+	switchBtn.Name = "ChangeTarget"
+	switchBtn.Size = UDim2.new(0.38, -3, 0, 30)
+	switchBtn.TextSize = 12
+	switchBtn.TextTruncate = Enum.TextTruncate.AtEnd
+	switchBtn.ZIndex = 3
+	-- §15ь Л12: что делает главная кнопка сейчас; разовый приказ ждёт второго нажатия до confirmUntil.
+	local action: TaskAction.Action? = nil
+	local confirmUntil = 0
+	local inView = false
 
 	-- Нажатие на карточку — камера к цели (кнопка под «×»).
 	local hit = Instance.new("TextButton")
@@ -281,18 +295,37 @@ function TaskCard.new(
 			focus(c)
 		end
 	end)
-	Session.connect(gotoBtn.Activated, function()
+	local function goTo()
 		local c = target()
 		if c ~= nil then
 			focus(c)
 			pingUntil = os.clock() + cfg.PingSec -- §15ь Л11: кольцо вспыхивает — «вот он»
 		end
-	end)
-	Session.connect(suggestBtn.Activated, function()
-		local p = suggested
-		if p ~= nil then
-			attack.setPercent(p)
+	end
+	Session.connect(mainBtn.Activated, function()
+		local a = action
+		if a == nil or a.kind == "goto" then
+			goTo()
+		elseif a.kind == "hire" then
+			attack.hireInfantry()
+		elseif a.kind == "send" then
+			local msg = cs.task
+			local task = if msg ~= nil then msg.task else nil
+			local now = os.clock()
+			if task == nil or task.kind ~= "City" then
+				return
+			end
+			if now >= confirmUntil then
+				confirmUntil = now + cfg.ConfirmSec -- первое нажатие — показать, сколько уйдёт
+				return
+			end
+			confirmUntil = 0
+			-- §15ь Л12: разовый приказ своей долей — ползунок атаки и HUD не меняются.
+			send("attack", { target = 0, percent = a.percent, focus = task.cell })
 		end
+	end)
+	Session.connect(switchBtn.Activated, function()
+		attack.changeTarget.toggle()
 	end)
 
 	-- §15ь Л6: сила атаки на ничью землю — дома × доля + уже идущая атака на ничью землю.
@@ -318,50 +351,99 @@ function TaskCard.new(
 		return CityForce.plan(home, onFront, attack.percent(), need, Config.Render.CommandBar.Percents)
 	end
 
+	-- Есть ли сухопутные войска в очереди найма.
+	local function hiring(): boolean
+		local forces = cs.myForces
+		return forces ~= nil and #forces.queue > 0
+	end
+
 	-- Строка силы и кнопки под задачей.
 	local function fillActions(task: ClientState.TaskInfo)
-		local showForce = task.kind == "City" and task.target == 0
-		suggested = nil
-		if showForce then
+		local neutral = task.kind == "City" and task.target == 0
+		local a: TaskAction.Action? = nil
+		if neutral then
 			local plan = cityPlan(task.cell)
+			local home = 0
+			local forces = cs.myForces
+			if forces ~= nil then
+				for _, kf in forces.kinds do
+					home += kf.home
+				end
+			end
+			local onFront = math.max(0, plan.send - home * math.clamp(attack.percent(), 0, 1))
+			a = TaskAction.pick({
+				home = home,
+				onFront = onFront,
+				need = plan.need,
+				people = attack.people(),
+				hiring = hiring(),
+				inView = inView,
+			})
+			-- Одна строка силы: сколько есть (дома и в атаке) из нужного.
 			local line = string.format(
 				t("task.City.force"),
-				Strings.formatInt(math.floor(plan.send + 0.5)),
+				Strings.formatInt(math.floor(home + onFront + 0.5)),
 				Strings.formatInt(plan.need)
 			)
-			if plan.enough then
-				force.Text = string.format(
+			local missing = if a ~= nil then a.missing else 0
+			force.Text = if missing > 0
+				then string.format(
+					'<font color="#%s">%s · %s</font>',
+					Theme.Colors.Alert:ToHex(),
+					line,
+					string.format(t("task.City.missing"), Strings.formatInt(missing))
+				)
+				else string.format(
 					'<font color="#%s">%s · %s</font>',
 					Theme.color("Lime"):ToHex(),
 					line,
 					t("task.City.enough")
 				)
-			elseif plan.missing > 0 then
-				force.Text = string.format(
-					'<font color="#%s">%s · %s</font>',
-					Theme.Colors.Alert:ToHex(),
-					line,
-					string.format(t("task.City.missing"), Strings.formatInt(math.ceil(plan.missing)))
-				)
-			else
-				force.Text = string.format('<font color="#%s">%s</font>', Theme.Colors.Alert:ToHex(), line)
-				suggested = plan.suggest
-			end
 		end
-		force.Visible = showForce
-		local p = suggested
-		suggestBtn.Visible = p ~= nil
-		if p ~= nil then
-			suggestBtn.Text = string.format(t("task.setPercent"), math.round(p * 100))
+		action = a
+		force.Visible = neutral
+		local now = os.clock()
+		if a == nil or a.kind ~= "send" then
+			confirmUntil = 0
 		end
-		-- §15ь Л10: «Показать на карте» — у задачи любого вида (город, фронт — к цели; земля, стройка — к столице).
-		gotoBtn.Visible = target() ~= nil
-		-- §15ь Л11: у города — «📍 К Триполи» (куда ведёт кнопка — видно сразу).
-		gotoBtn.Text = if task.kind == "City"
-			then string.format(t("task.goto"), cityName(task.cell))
-			else t("task.showOnMap")
-		gotoBtn.Size = if p ~= nil then UDim2.new(0.5, -3, 0, 30) else UDim2.new(1, 0, 0, 30)
-		actions.Visible = gotoBtn.Visible or p ~= nil
+		-- Главная кнопка — одна, по ситуации (§15ь Л12).
+		local primary = true
+		if a == nil then
+			-- §15ь Л10, Л11: задачи без приказа — к цели (город назван, остальные — «Показать на карте»).
+			mainBtn.Text = if task.kind == "City"
+				then string.format(t("task.goto"), cityName(task.cell))
+				else t("task.showOnMap")
+			primary = false
+		elseif a.kind == "hire" then
+			mainBtn.Text = t("task.act.hire")
+		elseif a.kind == "hiring" then
+			mainBtn.Text = t("task.act.hiring")
+			primary = false
+		elseif a.kind == "goto" then
+			mainBtn.Text = string.format(t("task.goto"), cityName(task.cell))
+		elseif now < confirmUntil then
+			mainBtn.Text = string.format(
+				t("task.act.confirm"),
+				Strings.formatInt(a.force),
+				Strings.formatInt(a.people),
+				OrderPreview.peopleWord(a.people, lang)
+			)
+		else
+			mainBtn.Text = string.format(t("task.act.send"), Strings.formatInt(a.force))
+		end
+		local confirming = a ~= nil and a.kind == "send" and now < confirmUntil
+		mainBtn.BackgroundColor3 = if confirming
+			then Theme.Colors.Gold
+			elseif primary then mainColor
+			else Theme.Colors.Slate
+		mainBtn.AutoButtonColor = a == nil or a.kind ~= "hiring"
+		mainBtn.Visible = target() ~= nil
+		-- «Сменить цель» — пока есть варианты первого города (§15ь Л12).
+		local canSwitch = neutral and attack.changeTarget.available()
+		switchBtn.Visible = canSwitch
+		switchBtn.Text = t(if attack.changeTarget.active() then "task.keepTarget" else "task.changeTarget")
+		mainBtn.Size = if canSwitch then UDim2.new(0.62, -3, 0, 30) else UDim2.new(1, 0, 0, 30)
+		actions.Visible = mainBtn.Visible or canSwitch
 	end
 
 	local function setIcon(kind: string)
@@ -485,8 +567,16 @@ function TaskCard.new(
 			ringStroke.Transparency = if ping > 0 then 0 else 0.1 + 0.4 * pulse
 			ringStroke.Thickness = 3 + 3 * ping
 			ring.Visible = true
+			-- §15ь Л12: город «в кадре» — кольцо не у края экрана (позиция прошлого кадра).
+			local center = ring.AbsolutePosition + ring.AbsoluteSize / 2 - gui.AbsolutePosition
+			local margin = cfg.InViewMarginPx * UiScale.factor()
+			local size = gui.AbsoluteSize
+			inView = center.X >= margin
+				and center.Y >= margin
+				and center.X <= size.X - margin
+				and center.Y <= size.Y - margin
 			-- §15ь Л11: прогноз под кольцом — сколько уйдёт при текущей доле; новая доля — надпись мигает.
-			if task.target == 0 then
+			if task.target == 0 and not compact then -- §15ь Л12: на телефоне нехватка — только в карточке
 				local rebel = cs.rebelSet[MapData.getProvince(map, task.cell)] == true
 				local need = if rebel then Config.Stability.RebelGarrison else Config.Combat.NeutralCityGarrison
 				local percent = attack.percent()

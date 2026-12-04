@@ -403,20 +403,29 @@ local TABLE: { [string]: Entry } = {
 	["task.title"] = { ru = "ЗАДАЧА", en = "TASK" },
 	["task.City"] = { ru = "Возьмите город %s", en = "Take the city of %s" },
 	["task.City.hint"] = {
-		ru = "Город берут только войска: наймите пехоту (клавиша Z), поставьте долю атаки и нажмите на город",
-		en = "Only troops take cities: hire infantry (key Z), set the attack share, then tap the city",
+		ru = "Город берут только войска — главная кнопка ниже ведёт к нему шаг за шагом",
+		en = "Only troops take cities — the main button below leads you there step by step",
 	},
 	-- §15ь Л6: сила на ничейный город и кнопки карточки задачи
 	["task.City.force"] = {
-		ru = "Отправишь %s из %s нужной силы",
-		en = "You'll send %s of the %s strength needed",
+		ru = "Сила: %s из %s нужной",
+		en = "Strength: %s of %s needed",
 	},
 	["task.City.enough"] = { ru = "хватит ✔", en = "enough ✔" },
 	["task.City.missing"] = {
-		ru = "не хватает %s — наймите войска",
-		en = "%s short — hire troops",
+		ru = "не хватает %s",
+		en = "%s short",
 	},
-	["task.setPercent"] = { ru = "Поставить %d%%", en = "Set %d%%" },
+	-- §15ь Л12: главная кнопка карточки по ситуации и «Сменить цель»
+	["task.act.hire"] = { ru = "Нанять пехоту", en = "Hire infantry" },
+	["task.act.hiring"] = { ru = "Найм…", en = "Hiring…" },
+	["task.act.send"] = { ru = "Отправить %s силы", en = "Send %s strength" },
+	["task.act.confirm"] = {
+		ru = "Уйдёт %s силы · %s %s — подтвердить",
+		en = "%s strength · %s %s leave — confirm",
+	},
+	["task.changeTarget"] = { ru = "Сменить цель", en = "Change target" },
+	["task.keepTarget"] = { ru = "Скрыть цели", en = "Hide targets" },
 	["task.showOnMap"] = { ru = "📍 Показать на карте", en = "📍 Show on map" }, -- §15ь Л10
 	["task.goto"] = { ru = "📍 К %s", en = "📍 To %s" }, -- §15ь Л11: город назван на кнопке
 	["task.City.enemy"] = {
@@ -3506,6 +3515,7 @@ local TABLE: { [string]: Entry } = {
 	},
 	["target.taken"] = { ru = "✔ Взят: %s", en = "✔ Taken: %s" },
 	-- §15ь Л7: первый город — выбор из двух и план партии.
+	["target.choose"] = { ru = "Выбрать", en = "Choose" }, -- §15ь Л12: «Сменить цель»
 	["target.coast"] = { ru = "🎯 %s · у моря → порт", en = "🎯 %s · coast → port" },
 	["target.inland"] = {
 		ru = "🎯 %s · в глубине → снабжение",

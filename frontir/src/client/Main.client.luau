@@ -458,18 +458,33 @@ local function runSession(mapId: string, resync: boolean)
 		toFront(cell % map.width + 0.5, cell // map.width + 0.5)
 	end)
 	-- §15й Й1: задача матча — карточка сверху по центру и кольцо цели на карте.
-	local taskCard = TaskCard.new(hudGui, view.canvas, cs, map, provinces, lang, send, function(cell: number)
-		toFront(cell % map.width + 0.5, cell // map.width + 0.5)
-	end, { percent = hud.percent, setPercent = hud.setPercent }) -- §15ь Л6: «Отправишь X из Y», «Поставить N%»
+	local function hireInfantry()
+		forcesPanel.hire(table.find(Types.LandUnits, "Infantry") or 1)
+	end
 	-- §15ь Л5, Л7: первый город — два варианта на карте с кнопкой шага, план партии; новичку — пульс кнопки атаки.
 	local targetGuide = TargetGuide.new(hudGui, view.canvas, cs, map, provinces, lang, {
 		send = send,
 		percent = hud.percent,
-		setPercent = hud.setPercent,
-		hireInfantry = function()
-			forcesPanel.hire(table.find(Types.LandUnits, "Infantry") or 1)
-		end,
+		hireInfantry = hireInfantry,
 		pickBuild = build.pick,
+	})
+	-- §15ь Л12: одна главная кнопка по ситуации (найм → к городу → разовый приказ) и «Сменить цель».
+	local taskCard = TaskCard.new(hudGui, view.canvas, cs, map, provinces, lang, send, function(cell: number)
+		toFront(cell % map.width + 0.5, cell // map.width + 0.5)
+	end, {
+		percent = hud.percent,
+		people = function(): number
+			local v = hud.values()
+			return if v ~= nil then v.people else 0
+		end,
+		hireInfantry = hireInfantry,
+		changeTarget = {
+			available = targetGuide.available,
+			active = targetGuide.choosing,
+			toggle = function()
+				targetGuide.setChoosing(not targetGuide.choosing())
+			end,
+		},
 	})
 	-- §15ф Ф2: панель «АТАКИ» справа (свои и на вас) и фишки своих атак над полосой.
 	local attackPanel = AttackPanel.new(hudGui, cs, lang, send, function(cell: number)
@@ -2017,6 +2032,31 @@ local function runSession(mapId: string, resync: boolean)
 			camera.zoomTo(z, fx, fy)
 		end
 	end
+	-- §15ь Л12: карточка страны не перекрывает управление. ПК — удары свёрнуты на время карточки. Телефон — карточка
+	-- нижней панелью (во всю ширину, не шире NationCard.PhoneMaxPx) на месте командной полосы; «×» — полоса снова.
+	local nationShown: string? = nil
+	local function nationSheetTick()
+		local open = nationWin.isOpen()
+		local key = (if open then "open" else "closed") .. (if phoneMode then "/phone" else "/pc")
+		local card = hudGui:FindFirstChild("DeclareWar")
+		if key == nationShown or card == nil or not card:IsA("GuiObject") then
+			return
+		end
+		nationShown = key
+		commanderPanel.setTucked(open and not phoneMode)
+		commandBar.setHidden(open and phoneMode)
+		local nc = Config.Render.NationCard
+		local width = nc.SideWidthPx
+		if open and phoneMode then
+			commandBar.closeDrawer()
+			local sc = card:FindFirstChildOfClass("UIScale")
+			local k = if sc ~= nil then math.max(0.01, sc.Scale) else 1
+			local edge = Config.Render.Phone.Hud.WindowEdge
+			width = math.max(nc.SideWidthPx, math.min(nc.PhoneMaxPx, (UiScale.size(hudGui).X - 2 * edge) / k))
+		end
+		card.Size = UDim2.fromOffset(width, 0)
+	end
+
 	-- §15ё телефон: столбик по центру ужимается до места между колонками — пересчёт при смене его размера.
 	do
 		local center = hudGui:FindFirstChild("TopCenter")
@@ -2917,6 +2957,7 @@ local function runSession(mapId: string, resync: boolean)
 		targetGuide.update(now, camera.state, openingOn)
 		finalePanel.update(now)
 		nationWin.update(now)
+		nationSheetTick() -- §15ь Л12
 		highlight.setFocus(nationWin.target()) -- §15ь Л10: держава открытой карточки — контур на карте
 		feedback.update(now, camera.state)
 		defeat.update(now)

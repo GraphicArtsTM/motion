@@ -531,6 +531,12 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   под кольцом прогноз `OrderPreview.compute` (мигает при смене `attack.percent()`). Приказ на город — `FeedbackLayer.sent`
   с `March` (заголовок `order.march`, стрелка от `OrderPreview.source`). Сервер: `neutralCityTaker` шлёт `cityShort`
   (только город у `focus`, `Config.OrderFeedback.CityShortSec`), клиент — `OrderPreview.failed` + `fix` у города и в ленте.
+- §15ь Л12: одна цель — одно действие. `TaskAction.pick` (чистый) — главная кнопка `TaskCard` hire/hiring/goto/send;
+  «Отправить» — разовый `attack` долей `TaskAction.share` (ползунок не трогаем, `setPercent` в карточке и TargetGuide
+  не зовём), подтверждение `Render.Task.ConfirmSec`. «Сменить цель» — `TargetGuide.setChoosing`; метки A/B при
+  задаче-городе — только на экране старта и в выборе. Плашка прогноза — не на телефоне. `MapTooltip` — ниже верхних
+  панелей (`Render.Tooltip`). Карточка страны: ПК — `CommanderPanel.setTucked`, телефон — `CommandBar.setHidden` +
+  ширина до `NationCard.PhoneMaxPx` (Main `nationSheetTick`).
 
 ## Звук и музыка (этап 10б)
 - Файлы звуков генерирует `tools/sfx_gen` (`tools/lib/Synth`, `tools/lib/SoundBank`) в `assets/audio`; в игру —

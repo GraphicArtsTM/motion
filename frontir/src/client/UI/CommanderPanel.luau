@@ -40,6 +40,8 @@ export type CommanderPanel = {
 	setCompact: (compact: boolean) -> (), -- §15ё телефон: удары квадратиками без заголовка и подсказки
 	setVertical: (vertical: boolean) -> (), -- §15ё Ё7: квадратики столбиком сверху вниз (иначе строкой)
 	setFolded: (on: boolean) -> (), -- §15ь Л8 экран старта (ПК): удары — одной кнопкой «💥», нажатие разворачивает
+	-- §15ь Л12: открыта карточка страны (ПК) — удары свёрнуты на время, потом как были (выбор игрока не трогаем).
+	setTucked: (on: boolean) -> (),
 }
 
 local CommanderPanel = {}
@@ -209,6 +211,7 @@ function CommanderPanel.new(
 	local fanOpen = false
 	local folded = false -- §15ь Л8: экран старта на ПК — панель свёрнута в кнопку «💥»
 	local unfolded = false -- игрок развернул её сам — больше не сворачиваем
+	local tucked = false -- §15ь Л12: свёрнута на время карточки страны
 	local fanButton = Instance.new("TextButton")
 	fanButton.Name = "StrikesToggle"
 	fanButton.Text = "💥"
@@ -515,7 +518,7 @@ function CommanderPanel.new(
 	-- §15ш Ш2: плитка удара, которому не хватает технологии или здания, — узкая и без картинки; плитки — подряд.
 	local narrowOf: { boolean } = { false, false, false, false }
 	local function layoutTiles()
-		if folded and not compact then
+		if (folded or tucked) and not compact then
 			-- §15ь Л8: только кнопка «💥» (как на телефоне); плитки, заголовок и фон — до нажатия.
 			header.Visible = false
 			hint.Visible = false
@@ -708,7 +711,9 @@ function CommanderPanel.new(
 
 	-- §15ъ Ч3: веер ударов на телефоне — открыть / закрыть; после выбора удара — свернуть (карта свободна для прицела).
 	Session.connect(fanButton.Activated, function()
-		if folded and not compact then
+		if tucked and not compact then
+			tucked = false -- §15ь Л12: развернуть до следующей карточки страны
+		elseif folded and not compact then
 			folded = false -- §15ь Л8: развернуть до конца матча
 			unfolded = true
 		else
@@ -802,6 +807,13 @@ function CommanderPanel.new(
 			local want = on and not unfolded
 			if want ~= folded then
 				folded = want
+				layoutTiles()
+				update(os.clock())
+			end
+		end,
+		setTucked = function(on: boolean)
+			if on ~= tucked then
+				tucked = on
 				layoutTiles()
 				update(os.clock())
 			end

@@ -11,6 +11,9 @@
 	«⭐ Ваша столица».
 	Новичку вне обучения (сыграно меньше Target.NewbieMatches) пульсирует рамка вокруг кнопки атаки, пока он не отдал
 	первую атаку (в обучении её подсвечивает TutorialPanel).
+	§15ь Л12: пока активна задача-город, вариантов на карте нет (одно кольцо — у карточки задачи); они — на экране
+	старта и по кнопке «Сменить цель» карточки (setChoosing): у вариантов тогда кнопка «Выбрать», у текущего — нет.
+	Кнопка шага — разовый приказ: общий процент атаки не меняется.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,7 +38,6 @@ type CameraState = CameraMath.CameraState
 export type Deps = {
 	send: (kind: string, payload: { [string]: any }) -> (),
 	percent: () -> number, -- текущая доля атаки (полоса)
-	setPercent: (p: number) -> (),
 	hireInfantry: () -> (),
 	pickBuild: (kind: Types.BuildingKind) -> (), -- включить стройку здания (плашка плана)
 }
@@ -44,6 +46,10 @@ export type TargetGuide = {
 	update: (now: number, state: CameraState, opening: boolean) -> (),
 	onEvents: (events: { any }) -> (),
 	onAttack: () -> (), -- игрок отдал атаку: пульс кнопки атаки больше не нужен
+	-- §15ь Л12: «Сменить цель» — есть ли из чего выбирать, показаны ли варианты, показать / скрыть.
+	available: () -> boolean,
+	choosing: () -> boolean,
+	setChoosing: (on: boolean) -> (),
 }
 
 local TargetGuide = {}
@@ -186,6 +192,7 @@ function TargetGuide.new(
 	local nextCell = -1
 	local steps: { [number]: NextStep.Step } = {} -- клетка → шаг (пересчёт раз в STEP_EVERY)
 	local stepsAt = -math.huge
+	local choosing = false -- §15ь Л12: варианты показаны кнопкой «Сменить цель»
 
 	local function cityName(cell: number): string
 		local name = Provinces.cityName(provinces, map, cell)
@@ -248,11 +255,8 @@ function TargetGuide.new(
 			deps.hireInfantry()
 			return
 		end
-		local p = s.percent
-		if s.kind == "send" and math.abs(p - deps.percent()) > 1e-6 then
-			deps.setPercent(p)
-		end
-		deps.send("attack", { target = 0, percent = p, focus = cell })
+		-- §15ь Л12: разовый приказ — доля шага, ползунок атаки не трогаем.
+		deps.send("attack", { target = 0, percent = s.percent, focus = cell })
 		stepsAt = -math.huge -- пересчитать сразу
 	end
 
@@ -312,6 +316,14 @@ function TargetGuide.new(
 
 		-- Варианты первого города.
 		local opts = cs.firstOptions
+		if #opts == 0 then
+			choosing = false
+		end
+		-- §15ь Л12: при задаче-городе варианты — только на экране старта и по «Сменить цель».
+		local msg = cs.task
+		local task = if msg ~= nil then msg.task else nil
+		local current = if task ~= nil and task.kind == "City" and task.target == 0 then task.cell else nil
+		local showOpts = opening or choosing or current == nil
 		if now - stepsAt >= STEP_EVERY then
 			stepsAt = now
 			table.clear(steps)
@@ -323,14 +335,27 @@ function TargetGuide.new(
 		for i, mk in markers do
 			local o = opts[i]
 			local s = if o ~= nil then steps[o.cell] else nil
-			if o == nil or s == nil then
+			if o == nil or s == nil or not showOpts then
 				hide(mk)
 				continue
 			end
 			local key = if o.kind == "coast" then "target.coast" else "target.inland"
 			mk.label.Text = string.format(t(key), cityName(o.cell))
-			mk.button.Text = stepText(s)
 			local cell, step = o.cell, s
+			if choosing and not opening then
+				-- Выбор цели: у текущей кнопки нет, у другой — «Выбрать» (только выбор, без приказа).
+				local isCurrent = cell == (current or chosen)
+				mk.button.Text = t("target.choose")
+				mk.onPress = if isCurrent
+					then nil
+					else function()
+						deps.send("firstChoice", { cell = cell })
+						choosing = false
+					end
+				place(mk, o.cell, now, state, true, isCurrent)
+				continue
+			end
+			mk.button.Text = stepText(s)
 			mk.onPress = function()
 				press(cell, step)
 			end
@@ -416,6 +441,15 @@ function TargetGuide.new(
 		onEvents = onEvents,
 		onAttack = function()
 			attacked = true
+		end,
+		available = function(): boolean
+			return #cs.firstOptions > 1
+		end,
+		choosing = function(): boolean
+			return choosing
+		end,
+		setChoosing = function(on: boolean)
+			choosing = on and #cs.firstOptions > 1
 		end,
 	}
 end
