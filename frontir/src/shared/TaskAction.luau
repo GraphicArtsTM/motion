@@ -2,6 +2,8 @@
 --[[
 	TaskAction — одна главная кнопка карточки задачи-города (GDD §15ь Л12). Чистый выбор по фактам:
 
+	0. «expand» — своя земля далеко от города и атаки на ничью землю нет (§15ь Л14): «Расшириться к городу» —
+	   разовый приказ текущей долей (людьми, земля растёт к городу).
 	1. «hire»   — силы не хватает даже всеми войсками дома, пехота не нанимается: «Нанять пехоту».
 	2. «hiring» — не хватает, но найм уже идёт: «Найм…» (кнопка ждёт).
 	3. «goto»   — силы хватает, город не в кадре: «К Ниамею».
@@ -11,7 +13,7 @@
 
 local Config = require("./Config")
 
-export type Kind = "hire" | "hiring" | "goto" | "send"
+export type Kind = "expand" | "hire" | "hiring" | "goto" | "send"
 export type Facts = {
 	home: number, -- сила войск дома
 	onFront: number, -- сила войск, уже идущих в атаке на ничью землю
@@ -19,6 +21,9 @@ export type Facts = {
 	people: number, -- люди дома
 	hiring: boolean, -- в очереди найма есть сухопутные войска
 	inView: boolean, -- город на экране
+	near: boolean?, -- своя земля не дальше Tutorial.Target.ExpandCells от города (nil — рядом)
+	attacking: boolean?, -- уже идёт атака на ничью землю
+	percent: number?, -- текущая доля атаки (для «Расшириться»)
 }
 export type Action = {
 	kind: Kind,
@@ -46,6 +51,16 @@ end
 function TaskAction.pick(f: Facts): Action
 	local home = math.max(0, f.home)
 	local onFront = math.max(0, f.onFront)
+	if f.near == false and not f.attacking then
+		local p = math.clamp(f.percent or Config.Expansion.MinPercent, Config.Expansion.MinPercent, 1)
+		return {
+			kind = "expand",
+			percent = p,
+			force = math.floor(home * p + EPS),
+			people = math.floor(math.max(0, f.people) * p + EPS),
+			missing = math.max(0, math.ceil(f.need - (home + onFront) - EPS)),
+		}
+	end
 	local missing = f.need - (home + onFront)
 	if missing > EPS then
 		return {

@@ -64,4 +64,23 @@ T.describe("Главная кнопка задачи-города (§15ь Л12)"
 	T.it("доля float не завышается: 600 × 0.35 = 210", function()
 		T.expect(TaskAction.share(600, 90, 300)).toBe(0.35)
 	end)
+
+	T.it(
+		"далеко от своей земли и не атакуем — сначала «Расшириться» текущей долей (§15ь Л14)",
+		function()
+			local f = facts(0, 0, false, true)
+			f.near, f.attacking, f.percent = false, false, 0.25
+			local a = TaskAction.pick(f)
+			T.expect(a.kind).toBe("expand")
+			T.expect(a.percent).toBe(0.25)
+			T.expect(a.people).toBe(100)
+			T.expect(a.missing).toBe(300)
+			-- атака уже идёт — следующий шаг (найм)
+			f.attacking = true
+			T.expect(TaskAction.pick(f).kind).toBe("hire")
+			-- рядом — тоже следующий шаг
+			f.attacking, f.near = false, true
+			T.expect(TaskAction.pick(f).kind).toBe("hire")
+		end
+	)
 end)

@@ -11,8 +11,8 @@
 	«⭐ Ваша столица».
 	Новичку вне обучения (сыграно меньше Target.NewbieMatches) пульсирует рамка вокруг кнопки атаки, пока он не отдал
 	первую атаку (в обучении её подсвечивает TutorialPanel).
-	§15ь Л12: пока активна задача-город, вариантов на карте нет (одно кольцо — у карточки задачи); они — на экране
-	старта и по кнопке «Сменить цель» карточки (setChoosing): у вариантов тогда кнопка «Выбрать», у текущего — нет.
+	§15ь Л12, Л14: пока активна задача-город, вариантов на карте нет (кольцо и название — у карточки задачи) и на
+	экране старта; они — по кнопке «Сменить цель» карточки (setChoosing): у вариантов «Выбрать», у текущего — нет.
 	Кнопка шага — разовый приказ: общий процент атаки не меняется.
 ]]
 
@@ -319,11 +319,11 @@ function TargetGuide.new(
 		if #opts == 0 then
 			choosing = false
 		end
-		-- §15ь Л12: при задаче-городе варианты — только на экране старта и по «Сменить цель».
+		-- §15ь Л12, Л14: при задаче-городе вариантов нет (и на экране старта) — только по «Сменить цель».
 		local msg = cs.task
 		local task = if msg ~= nil then msg.task else nil
 		local current = if task ~= nil and task.kind == "City" and task.target == 0 then task.cell else nil
-		local showOpts = opening or choosing or current == nil
+		local showOpts = choosing or current == nil
 		if now - stepsAt >= STEP_EVERY then
 			stepsAt = now
 			table.clear(steps)
@@ -342,7 +342,7 @@ function TargetGuide.new(
 			local key = if o.kind == "coast" then "target.coast" else "target.inland"
 			mk.label.Text = string.format(t(key), cityName(o.cell))
 			local cell, step = o.cell, s
-			if choosing and not opening then
+			if choosing then
 				-- Выбор цели: у текущей кнопки нет, у другой — «Выбрать» (только выбор, без приказа).
 				local isCurrent = cell == (current or chosen)
 				mk.button.Text = t("target.choose")

@@ -103,6 +103,8 @@ function NationWindow.new(
 	frame.Size = UDim2.fromOffset(WIDTH, 0)
 	frame.AutomaticSize = Enum.AutomaticSize.Y
 	frame.BackgroundColor3 = Theme.Colors.PanelBg
+	frame.BackgroundTransparency = 0 -- §15ь Л14: плотный фон — кнопки под карточкой не просвечивают
+	frame:SetAttribute("FrontirStyled", true) -- Theme.decorate не делает его полупрозрачным
 	frame.BorderSizePixel = 0
 	frame.Active = true
 	frame.Visible = false
@@ -201,10 +203,24 @@ function NationWindow.new(
 	moreButton.Size = UDim2.new(1, 0, 0, 30)
 	moreButton.TextSize = 14
 	local moreOpen = false
-	local moreGrid = MenuKit.box(frame, "MoreActions", 6)
-	moreGrid.Size = UDim2.fromScale(1, 0)
+	-- §15ь Л14: «Ещё» — на месте основных действий, той же высоты (не меньше MoreMinPx), прокрутка внутри:
+	-- ширина, положение и крестик карточки не двигаются.
+	local moreScroll = Instance.new("ScrollingFrame")
+	moreScroll.Name = "MoreScroll"
+	moreScroll.BackgroundTransparency = 1
+	moreScroll.BorderSizePixel = 0
+	moreScroll.LayoutOrder = 4
+	moreScroll.Size = UDim2.new(1, 0, 0, cfg.MoreMinPx)
+	moreScroll.CanvasSize = UDim2.new()
+	moreScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	moreScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+	moreScroll.ScrollBarThickness = 4
+	moreScroll.ScrollBarImageColor3 = Theme.Colors.Muted
+	moreScroll.Visible = false
+	moreScroll.Parent = frame
+	local moreGrid = MenuKit.box(moreScroll, "MoreActions", 1)
+	moreGrid.Size = UDim2.new(1, -8, 0, 0)
 	moreGrid.AutomaticSize = Enum.AutomaticSize.Y
-	moreGrid.Visible = false
 	local moreLayout = Instance.new("UIGridLayout")
 	moreLayout.CellPadding = UDim2.fromOffset(6, 6)
 	moreLayout.CellSize = UDim2.new(1 / 2, -3, 0, TILE_H)
@@ -478,10 +494,11 @@ function NationWindow.new(
 		for k, a in more do
 			put(a, moreGrid, k, false)
 		end
-		mainList.Visible = #main > 0
+		local showMore = moreOpen and #more > 0
+		mainList.Visible = #main > 0 and not showMore
 		moreButton.Visible = #more > 0
 		moreButton.Text = if moreOpen then t("nation.less") else string.format(t("nation.more"), #more)
-		moreGrid.Visible = moreOpen and #more > 0
+		moreScroll.Visible = showMore
 		for key, tile in tiles do
 			if not shown[key] then
 				tile.button.Visible = false
@@ -575,6 +592,13 @@ function NationWindow.new(
 	end)
 
 	Session.connect(moreButton.Activated, function()
+		if not moreOpen then
+			-- Высота «Ещё» — как у основных действий сейчас (в условных px до масштабов карточки).
+			local k = math.max(0.01, UiScale.factor() * scale.Scale * pop.Scale)
+			local h = if mainList.Visible then mainList.AbsoluteSize.Y / k else 0
+			moreScroll.Size = UDim2.new(1, 0, 0, math.max(cfg.MoreMinPx, math.floor(h + 0.5)))
+			moreScroll.CanvasPosition = Vector2.zero
+		end
 		moreOpen = not moreOpen
 		draw(os.clock())
 	end)

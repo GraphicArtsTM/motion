@@ -2041,6 +2041,7 @@ local function runSession(mapId: string, resync: boolean)
 	-- §15ь Л12: карточка страны не перекрывает управление. ПК — удары свёрнуты на время карточки. Телефон — карточка
 	-- нижней панелью (во всю ширину, не шире NationCard.PhoneMaxPx) на месте командной полосы; «×» — полоса снова.
 	local nationShown: string? = nil
+	taskCard.onFlag(nationWin.close) -- §15ь Л14: флажок задания закрывает карточку державы
 	local function nationSheetTick()
 		local open = nationWin.isOpen()
 		local key = (if open then "open" else "closed") .. (if phoneMode then "/phone" else "/pc")
@@ -2051,6 +2052,7 @@ local function runSession(mapId: string, resync: boolean)
 		nationShown = key
 		commanderPanel.setTucked(open and not phoneMode)
 		commandBar.setHidden(open and phoneMode)
+		taskCard.setFolded(open and phoneMode) -- §15ь Л14: задание — флажком, после закрытия на том же шаге
 		local nc = Config.Render.NationCard
 		local width = nc.SideWidthPx
 		if open and phoneMode then

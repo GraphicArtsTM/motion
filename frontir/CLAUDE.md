@@ -541,6 +541,11 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   `view.setView`), `refresh()` — по `HubLite.labelsDue`; FX-слои, облака, поезда и их `onEvents` не зовём, подписи
   провинций — `ProvinceLabels.setHidden`, блики — `stopSparkles`. Сервер: скорость демо — `HubLite.demoSpeed`.
   `MainMenu`: масштаб — через `setScale` (порог), `fit` по размеру карточек — склеен и с порогом 1 px.
+- §15ь Л14: `TaskAction` — шаг `expand` (факты `near` / `attacking` / `percent`; `near` — `NextStep.nearOwn` раз в
+  `Render.Task.NearSec`); у кольца задания — `TaskCityName`; `TaskCard.setFolded` / `onFlag` (флажок `TaskFlag`,
+  Main `nationSheetTick` на телефоне, флажок → `nationWin.close`). `TargetGuide`: при задаче-городе метки — только
+  в выборе (и на старте нет). `NationWindow`: фон непрозрачный (`FrontirStyled`), «Ещё» — `MoreScroll` на месте
+  `Main` той же высоты (`NationCard.MoreMinPx`).
 
 ## Звук и музыка (этап 10б)
 - Файлы звуков генерирует `tools/sfx_gen` (`tools/lib/Synth`, `tools/lib/SoundBank`) в `assets/audio`; в игру —

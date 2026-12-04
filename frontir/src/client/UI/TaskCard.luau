@@ -10,6 +10,8 @@
 	§15ь Л12: одна главная кнопка по ситуации (чистый TaskAction): «Нанять пехоту» → «Найм…» → «📍 К городу» →
 	«Отправить N силы» (разовый приказ, общий процент не меняется; первое нажатие — подтверждение «уйдёт N силы и M
 	людей»). Вторая — «Сменить цель» (показать варианты первого города). На телефоне плашки прогноза под кольцом нет.
+	§15ь Л14: первым шагом — «Расшириться к городу» (своя земля далеко, атаки нет); у кольца — название города;
+	setFolded — задание свёрнуто в кнопку-флажок (телефон, пока открыта карточка державы), нажатие — onFlag.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +23,7 @@ local CameraMath = require(Shared:WaitForChild("CameraMath"))
 local ClientState = require(Shared:WaitForChild("ClientState"))
 local Config = require(Shared:WaitForChild("Config"))
 local MapData = require(Shared:WaitForChild("MapData"))
+local NextStep = require(Shared:WaitForChild("NextStep"))
 local OrderPreview = require(Shared:WaitForChild("OrderPreview"))
 local Provinces = require(Shared:WaitForChild("Provinces"))
 local Strings = require(Shared:WaitForChild("Strings"))
@@ -39,6 +42,8 @@ export type TaskCard = {
 	update: (now: number, state: CameraState) -> (),
 	onEvents: (events: { any }) -> (),
 	setCompact: (on: boolean) -> (),
+	setFolded: (on: boolean) -> (), -- §15ь Л14: свернуть в кнопку-флажок
+	onFlag: (fn: () -> ()) -> (), -- нажатие на флажок
 }
 
 local ICONS: { [string]: string } = { City = "City", Land = "land", Build = "build", Front = "army" }
@@ -244,6 +249,41 @@ function TaskCard.new(
 	forecastStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	forecastStroke.Thickness = 1.5
 	forecastStroke.Parent = forecast
+	-- §15ь Л14: название города-цели над кольцом (метки вариантов при задании не показываем).
+	local nameTag = Instance.new("TextLabel")
+	nameTag.Name = "TaskCityName"
+	nameTag.AnchorPoint = Vector2.new(0.5, 1)
+	nameTag.AutomaticSize = Enum.AutomaticSize.X
+	nameTag.Size = UDim2.fromOffset(0, cfg.ForecastPx + 6)
+	nameTag.BackgroundTransparency = 1
+	nameTag.FontFace = Theme.FontBold
+	nameTag.TextSize = cfg.ForecastPx
+	nameTag.TextColor3 = Theme.Colors.Gold
+	nameTag.TextStrokeTransparency = 0.3
+	nameTag.TextStrokeColor3 = Theme.Colors.Backdrop
+	nameTag.Visible = false
+	nameTag.ZIndex = 9
+	nameTag.Parent = canvas
+	-- §15ь Л14: свёрнутое задание — кнопка-флажок на месте карточки.
+	local flag = Instance.new("TextButton")
+	flag.Name = "TaskFlag"
+	flag.Size = UDim2.fromOffset(cfg.FlagPx, cfg.FlagPx)
+	flag.BackgroundColor3 = Theme.Colors.PanelBg
+	flag.BorderSizePixel = 0
+	flag.FontFace = Theme.FontBold
+	flag.TextSize = math.floor(cfg.FlagPx * 0.55)
+	flag.Text = "🚩"
+	flag.Visible = false
+	flag.ZIndex = 3
+	flag.Parent = frame
+	MenuKit.corner(flag, 8)
+	MenuKit.stroke(flag, Theme.Colors.Gold, 1)
+	local folded = false
+	local flagFn: () -> () = function() end
+	Session.connect(flag.Activated, function()
+		flagFn()
+	end)
+	local nearCache: { cell: number, at: number, near: boolean } = { cell = -1, at = -math.huge, near = true }
 	local pingUntil = 0
 	local blinkUntil = 0
 	local lastPercent = -1
@@ -308,6 +348,13 @@ function TaskCard.new(
 			goTo()
 		elseif a.kind == "hire" then
 			attack.hireInfantry()
+		elseif a.kind == "expand" then
+			-- §15ь Л14: людьми к городу текущей долей (ползунок не трогаем).
+			local msg = cs.task
+			local task = if msg ~= nil then msg.task else nil
+			if task ~= nil and task.kind == "City" then
+				send("attack", { target = 0, percent = a.percent, focus = task.cell })
+			end
 		elseif a.kind == "send" then
 			local msg = cs.task
 			local task = if msg ~= nil then msg.task else nil
@@ -371,6 +418,32 @@ function TaskCard.new(
 				end
 			end
 			local onFront = math.max(0, plan.send - home * math.clamp(attack.percent(), 0, 1))
+			-- §15ь Л14: своя земля у города и атака на ничью землю — для шага «Расшириться» (рядом — раз в NearSec).
+			local me = cs.myNation or -1
+			local clockNow = os.clock()
+			if nearCache.cell ~= task.cell or clockNow - nearCache.at >= cfg.NearSec then
+				nearCache.cell, nearCache.at = task.cell, clockNow
+				nearCache.near = NextStep.nearOwn(
+					cs.width,
+					cs.height,
+					task.cell,
+					Config.Tutorial.Target.ExpandCells,
+					me,
+					function(i: number): number
+						return ClientState.ownerAt(cs, i)
+					end
+				)
+			end
+			local attacking = false
+			local stats = cs.stats
+			if stats ~= nil then
+				for _, at in stats.attacks do
+					if at.attacker == me and at.target == 0 then
+						attacking = true
+						break
+					end
+				end
+			end
 			a = TaskAction.pick({
 				home = home,
 				onFront = onFront,
@@ -378,6 +451,9 @@ function TaskCard.new(
 				people = attack.people(),
 				hiring = hiring(),
 				inView = inView,
+				near = nearCache.near,
+				attacking = attacking,
+				percent = attack.percent(),
 			})
 			-- Одна строка силы: сколько есть (дома и в атаке) из нужного.
 			local line = string.format(
@@ -414,6 +490,8 @@ function TaskCard.new(
 				then string.format(t("task.goto"), cityName(task.cell))
 				else t("task.showOnMap")
 			primary = false
+		elseif a.kind == "expand" then
+			mainBtn.Text = t("target.step.expand")
 		elseif a.kind == "hire" then
 			mainBtn.Text = t("task.act.hire")
 		elseif a.kind == "hiring" then
@@ -506,9 +584,14 @@ function TaskCard.new(
 		if not frame.Visible then
 			ring.Visible = false
 			forecast.Visible = false
+			nameTag.Visible = false
 			return
 		end
 		skip.Visible = not flashing
+		-- §15ь Л14: свёрнуто — только флажок (кольцо и название на карте остаются).
+		body.Visible = not folded
+		hit.Visible = not folded
+		flag.Visible = folded
 		if flashing then
 			force.Visible = false
 			actions.Visible = false
@@ -526,6 +609,7 @@ function TaskCard.new(
 			frame.BackgroundTransparency = if flashGood then Theme.PanelAlpha else 0.3 + 0.5 * (1 - k)
 			ring.Visible = false
 			forecast.Visible = false
+			nameTag.Visible = false
 			return
 		end
 		frame.BackgroundColor3 = Theme.Colors.PanelBg
@@ -534,6 +618,7 @@ function TaskCard.new(
 		if task == nil or msg == nil then
 			ring.Visible = false
 			forecast.Visible = false
+			nameTag.Visible = false
 			return
 		end
 		if task.id ~= shownId then
@@ -567,6 +652,10 @@ function TaskCard.new(
 			ringStroke.Transparency = if ping > 0 then 0 else 0.1 + 0.4 * pulse
 			ringStroke.Thickness = 3 + 3 * ping
 			ring.Visible = true
+			nameTag.Text = "🎯 " .. cityName(task.cell)
+			nameTag.TextSize = math.floor(cfg.ForecastPx * UiScale.factor() + 0.5)
+			nameTag.Position = UDim2.fromOffset(x, y - side / 2 - cfg.ForecastGapPx)
+			nameTag.Visible = true
 			-- §15ь Л12: город «в кадре» — кольцо не у края экрана (позиция прошлого кадра).
 			local center = ring.AbsolutePosition + ring.AbsoluteSize / 2 - gui.AbsolutePosition
 			local margin = cfg.InViewMarginPx * UiScale.factor()
@@ -601,6 +690,7 @@ function TaskCard.new(
 		else
 			ring.Visible = false
 			forecast.Visible = false
+			nameTag.Visible = false
 		end
 	end
 
@@ -629,7 +719,9 @@ function TaskCard.new(
 
 	local function setCompact(on: boolean)
 		compact = on
-		frame.Size = UDim2.fromOffset(if on then cfg.PhoneWidthPx else cfg.WidthPx, 0)
+		if not folded then
+			frame.Size = UDim2.fromOffset(if on then cfg.PhoneWidthPx else cfg.WidthPx, 0)
+		end
 		hint.Visible = not on
 		-- §15й: на телефоне карточка ниже и уже: значок меньше, задача в две строки мельче (имя цели не
 		-- обрезается), награда и таймер — справа столбиком; полоса — тоньше.
@@ -651,7 +743,30 @@ function TaskCard.new(
 		shownKind = "" -- значок другого размера — перерисовать
 	end
 
-	return { frame = frame, update = update, onEvents = onEvents, setCompact = setCompact }
+	local function setFolded(on: boolean)
+		if on == folded then
+			return
+		end
+		folded = on
+		pop.Scale = 1
+		frame.Size = if on
+			then UDim2.fromOffset(cfg.FlagPx + 24, 0) -- + поля карточки (MenuKit.pad 12)
+			else UDim2.fromOffset(if compact then cfg.PhoneWidthPx else cfg.WidthPx, 0)
+		body.Visible = not on
+		hit.Visible = not on
+		flag.Visible = on
+	end
+
+	return {
+		frame = frame,
+		update = update,
+		onEvents = onEvents,
+		setCompact = setCompact,
+		setFolded = setFolded,
+		onFlag = function(fn: () -> ())
+			flagFn = fn
+		end,
+	}
 end
 
 return table.freeze(TaskCard)
