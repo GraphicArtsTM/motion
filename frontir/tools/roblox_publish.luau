@@ -2,7 +2,7 @@
 --[[
 	Публикация в Roblox (закрытый тест): товары магазина и звуки через Open Cloud — без ручной работы в Creator Hub.
 	Запуск из frontir/:
-	  lune run tools/roblox_publish products [--dry]          — 4 пропуска и 26 товаров разработчика: создаёт
+	  lune run tools/roblox_publish products [--dry]          — 4 пропуска и 29 товаров разработчика: создаёт
 	      недостающие (по названию — повторный запуск не плодит дубли), значок — центр карточки магазина
 	      (assets/cards), id — в src/shared/Config.luau.
 	  lune run tools/roblox_publish prices [--dry]            — цены уже созданных товаров на Roblox — как в Config
@@ -199,7 +199,32 @@ local PRODUCTS: { Product } = {
 		"Предложение недели · Weekly Offer",
 		99,
 		"shop_weekly",
-		"Набор недели. This week's bundle."
+		"Гвардия, Авиаудар, жетон, 300 медалей. Guards, Airstrike, token, 300 medals."
+	),
+	-- Живой тест 04.12.2026: у каждого состава недели свой товар (чек выдаёт показанный состав).
+	P(
+		"Packs",
+		"Weekly2",
+		"Набор недели: флот · Weekly: Fleet",
+		99,
+		"shop_weekly",
+		"Эскадра, Авиакрыло, жетон, 300 медалей. Squadron, Air Wing, token, 300 medals."
+	),
+	P(
+		"Packs",
+		"Weekly3",
+		"Набор недели: гвардия · Weekly: Guards",
+		99,
+		"shop_weekly",
+		"Гвардия, Авиакрыло, 2 жетона. Guards, Air Wing, 2 tokens."
+	),
+	P(
+		"Packs",
+		"Weekly4",
+		"Набор недели: удар · Weekly: Strike",
+		99,
+		"shop_weekly",
+		"Авиаудар, Мобилизация, 2 жетона, 600 медалей. Airstrike, Mobilize, 2 tokens, 600 medals."
 	),
 	P(
 		"Packs",

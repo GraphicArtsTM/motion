@@ -2357,6 +2357,12 @@ local TABLE: { [string]: Entry } = {
 	["menu.tokens"] = { ru = "🎫 %d", en = "🎫 %d" },
 	["menu.quests"] = { ru = "ЗАДАНИЯ ДНЯ", en = "DAILY QUESTS" },
 	["menu.questsNew"] = { ru = "НОВЫЕ ЧЕРЕЗ %d Ч", en = "NEW IN %d H" },
+	-- Живой тест 04.12.2026: в последний час — минуты; день сменился — новые уже пришли (сервер шлёт профиль).
+	["menu.questsNewMin"] = { ru = "НОВЫЕ ЧЕРЕЗ %d МИН", en = "NEW IN %d MIN" },
+	["menu.questsNewNow"] = { ru = "НОВЫЕ ЗАДАНИЯ — СЕЙЧАС", en = "NEW QUESTS — NOW" },
+	["countdown.h"] = { ru = "через %d ч", en = "in %d h" },
+	["countdown.m"] = { ru = "через %d мин", en = "in %d min" },
+	["countdown.now"] = { ru = "сейчас", en = "now" },
 	["menu.questReward"] = { ru = "+%d 🏅", en = "+%d 🏅" },
 	["menu.questsBonus"] = { ru = "Все три — ещё +%d 🎫", en = "All three — another +%d 🎫" },
 	["menu.questsBonusDone"] = {
@@ -2999,6 +3005,9 @@ local TABLE: { [string]: Entry } = {
 		en = "Commander Path premium track",
 	},
 	["shop.Weekly"] = { ru = "Предложение недели", en = "Weekly offer" },
+	["shop.Weekly2"] = { ru = "Предложение недели", en = "Weekly offer" },
+	["shop.Weekly3"] = { ru = "Предложение недели", en = "Weekly offer" },
+	["shop.Weekly4"] = { ru = "Предложение недели", en = "Weekly offer" },
 	["shop.desc.Crate1"] = { ru = "%d ящик — шансы ниже", en = "%d crate — odds below" },
 	["shop.desc.Crate5"] = { ru = "%d ящиков — шансы ниже", en = "%d crates — odds below" },
 	["shop.desc.PathPremium"] = { -- §15ю Ю1
@@ -3300,6 +3309,10 @@ local TABLE: { [string]: Entry } = {
 		ru = "СВЕРХДЕРЖАВА · фронт +%d%% · потери −%d%%",
 		en = "SUPERPOWER · front +%d%% · losses −%d%%",
 	},
+	["shop.crateFreeOnly"] = { -- живой тест 04.12.2026: к релизу ящики не продаются
+		ru = "Ящики не продаются — только бесплатно.",
+		en = "Crates are not sold — free only.",
+	},
 	["shop.crateRestricted"] = {
 		ru = "Недоступно в вашем регионе (правила Roblox о платных случайных наградах)",
 		en = "Not available in your region (Roblox rules on paid random items)",
@@ -3452,12 +3465,12 @@ local TABLE: { [string]: Entry } = {
 		en = "Reward: +%d 🏅 · +%d XP",
 	},
 	["quests.bonus"] = {
-		ru = "Все три — +%d жетон штаба · новые задания через %d ч",
-		en = "All three — +%d HQ token · new quests in %d h",
+		ru = "Все три — +%d жетон штаба · новые задания %s",
+		en = "All three — +%d HQ token · new quests %s",
 	},
 	["quests.bonusDone"] = {
-		ru = "Жетон за все три получен (+%d) · новые задания через %d ч",
-		en = "All-three token claimed (+%d) · new quests in %d h",
+		ru = "Жетон за все три получен (+%d) · новые задания %s",
+		en = "All-three token claimed (+%d) · new quests %s",
 	},
 	["quests.done"] = { ru = "Задание выполнено: %s (+%d 🏅)", en = "Quest done: %s (+%d 🏅)" },
 	["quests.allDone"] = {

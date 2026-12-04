@@ -44,6 +44,7 @@ local Cosmetics = require(Shared:WaitForChild("Cosmetics"))
 local Places = require(Shared:WaitForChild("Places"))
 local Party = require(Shared:WaitForChild("Party"))
 local Profile = require(Shared:WaitForChild("Profile"))
+local Countdown = require(Shared:WaitForChild("Countdown"))
 local Quests = require(Shared:WaitForChild("Quests"))
 local Shop = require(Shared:WaitForChild("Shop"))
 
@@ -330,15 +331,12 @@ function MatchService.start(firstMap: MapData, loadMap: (mapId: string) -> MapDa
 			pathPasses = Profile.pathPasses(d), -- §15я Я1: какие улучшения даны «Путём» (магазин пишет «с Пути»)
 			ownedPasses = shop.passes(player), -- …и какие куплены геймпассом
 			xpBoostLeft = Profile.xpBoostLeft(d, now), -- §15я: ускоритель опыта
+			-- Живой тест 04.12.2026: key — товар этого состава (окно покупает именно его).
 			weekly = {
-				offer = (function(): { [string]: any }
-					local o = Shop.weeklyOffer(now)
-					return Profile.paidReward(
-						{ medals = 0, tokens = o.tokens, crates = o.crates, stock = o.stock },
-						d.noPaidRandom
-					) :: any
-				end)(),
+				key = Shop.weeklyKey(now),
+				offer = Shop.weeklyOffer(now) :: any,
 				left = Shop.weekLeft(now),
+				endsAt = now + Shop.weekLeft(now),
 			},
 			noPaidRandom = d.noPaidRandom, -- сводная правка ч.4: ящики за Robux здесь не продаются
 			dailyStreak = d.dailyStreak,
@@ -363,6 +361,8 @@ function MatchService.start(firstMap: MapData, loadMap: (mapId: string) -> MapDa
 			tutorialDone = d.tutorialDone, -- §15ф Ф1: кнопка «Обучение» в меню
 			tutorialAsked = d.tutorialAsked, -- §15ь Л4: окно «пройти обучение?» при первом входе
 			dayLeft = 86400 - now % 86400,
+			dayEndsAt = Countdown.dayEndsAt(now), -- живой тест 04.12.2026: клиент считает остаток сам
+
 			elo = d.elo,
 			-- §15л ч.6 Арсенал: открытое, взятое в бой, применено ли в этом матче.
 			arsenal = {
@@ -923,6 +923,21 @@ function MatchService.start(firstMap: MapData, loadMap: (mapId: string) -> MapDa
 			end
 		end)
 	end
+
+	-- Живой тест 04.12.2026: сменился день UTC — всем профиль с новыми заданиями (и новым набором недели).
+	task.spawn(function()
+		local lastDay = Profile.dayOf(os.time())
+		while true do
+			task.wait(Config.Quests.DayCheckSec)
+			local day = Profile.dayOf(os.time())
+			if day ~= lastDay then
+				lastDay = day
+				for _, player in Players:GetPlayers() do
+					sendProfile(player)
+				end
+			end
+		end
+	end)
 
 	-- Сервер матча: о себе в список — раз в PublishSec и сразу, когда кто-то вошёл, вышел или сменилась фаза
 	-- (§15ъ: лобби видно в хабе через секунды, а не через минуту).

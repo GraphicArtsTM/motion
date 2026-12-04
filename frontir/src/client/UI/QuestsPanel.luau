@@ -9,11 +9,13 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ClientState = require(Shared:WaitForChild("ClientState"))
 local Config = require(Shared:WaitForChild("Config"))
+local Countdown = require(Shared:WaitForChild("Countdown"))
 local Strings = require(Shared:WaitForChild("Strings"))
 
 local CardKit = require(script.Parent:WaitForChild("CardKit"))
@@ -224,6 +226,30 @@ function QuestsPanel.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, to
 		end
 	end
 
+	-- Живой тест 04.12.2026: «новые задания через …» — от времени сервера сейчас; в последний час — минуты.
+	local function drawBonus()
+		local p = cs.profile
+		if p == nil then
+			return
+		end
+		local serverNow = workspace:GetServerTimeNow()
+		local unit, n = Countdown.short(Countdown.left(p.dayEndsAt or (serverNow + p.dayLeft), serverNow))
+		local when = if unit == "now" then t("countdown.now") else string.format(t("countdown." .. unit), n)
+		bonusLine.Text = string.format(
+			t(if p.questsBonus then "quests.bonusDone" else "quests.bonus"),
+			Config.Quests.AllDoneTokens,
+			when
+		)
+	end
+	local tickAt = 0
+	Session.connect(RunService.Heartbeat, function()
+		local now = os.clock()
+		if window.Visible and now >= tickAt then
+			tickAt = now + 1
+			drawBonus()
+		end
+	end)
+
 	local function draw()
 		local p = cs.profile
 		openButton.Visible = p ~= nil
@@ -265,11 +291,7 @@ function QuestsPanel.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, to
 				row.frame.Visible = false
 			end
 		end
-		bonusLine.Text = string.format(
-			t(if p.questsBonus then "quests.bonusDone" else "quests.bonus"),
-			Config.Quests.AllDoneTokens,
-			p.dayLeft // 3600
-		)
+		drawBonus()
 		local leaders = cs.leaders or { weekly = {}, duel = {} }
 		fill(weekly, leaders.weekly)
 		fill(duel, leaders.duel)

@@ -421,6 +421,12 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   `autosave` / `closeAll`, тот же сервер — `carry` в `tryLock`); чужая блокировка без изменений `LockStealSec` —
   `claim(..., steal)` (`sameLock`). В фейке хранилища живая чужая сессия — `f.tick` (иначе её заберут). Буст после
   повтора чека — `Shop.delivery` (`granted` в `apply`, `confirm` после записи) в `ShopService`.
+  Живой тест 2: автосохранение — пульс блокировки (`AutosaveSec` 10 < `LockStealSec` 35 / 3; инвариант в тесте).
+  Предложение недели — свой товар на состав (`Packs.Weekly*`, `Shop.weeklyKey` / `isWeekly`, круг —
+  `Shop.WeeklyOffers` без товаров с `id = 0`); `grantProduct` выдаёт `pack.stock`, неделю отмечает только для набора
+  этой недели. `Crates.PaidRandom = false`: `paidReward` / `paidPath` (премиум и её бонус) — ящики в `Restricted`;
+  `crateOdds(pity)` — по частям (`unit:<ключ>`) и с гарантией. Таймер заданий — `Countdown` (`dayEndsAt`,
+  `weekly.endsAt`, клиент — `workspace:GetServerTimeNow()`), смена дня — цикл `Quests.DayCheckSec` в `MatchService`.
   Правка по аудиту 2: блокировка `{ jobId, token, at }` — токен (GUID, `deps.newToken`) на каждый захват, `write` /
   `isOurs(lock, jobId, token)`; `load(userId, isHere)` — проверка «игрок здесь» до регистрации сессии; в
   `MatchService` — номер входа `visits[userId]`. В Studio `jobId` — `studio-<GUID>` (пустой `JobId`).

@@ -302,8 +302,9 @@ end
 
 -- Награда за Robux (прямо или через пропуск и наборы): там, где платные случайные награды запрещены, ящики
 -- заменяются фиксированной наградой. Бесплатные ящики (ежедневная, бесплатная ступень пропуска) — как есть.
+-- Живой тест 04.12.2026: к релизу (Config.Crates.PaidRandom = false) — замена для всех.
 function Profile.paidReward(r: Reward, noPaidRandom: boolean): Reward
-	if not noPaidRandom or r.crates <= 0 then
+	if (Config.Crates.PaidRandom and not noPaidRandom) or r.crates <= 0 then
 		return r
 	end
 	local c = Config.Crates.Restricted
@@ -330,14 +331,35 @@ end
 -- Ящики снабжения (§11.3) ---------------------------------------------------------------------------
 
 -- Шансы наград ящика в процентах (для окна — до покупки).
-function Profile.crateOdds(): { { key: string, percent: number } }
+-- Живой тест 04.12.2026: фактические шансы следующего ящика — каждого исхода отдельно (платная часть — каждая своя
+-- строка «unit:<ключ>»); pity — ящиков подряд без джекпота: следующий гарантирован — джекпот 100%.
+function Profile.crateOdds(pity: number?): { { key: string, percent: number } }
+	local cfg = Config.Crates
+	local out: { { key: string, percent: number } } = {}
+	if (pity or 0) + 1 >= cfg.Pity then
+		for _, row in cfg.Table do
+			if row.key == "unit" then
+				for _, unit in Shop.UnitKeys do
+					table.insert(out, { key = "unit:" .. unit, percent = 0 })
+				end
+			else
+				table.insert(out, { key = row.key, percent = if row.key == "jackpot" then 100 else 0 })
+			end
+		end
+		return out
+	end
 	local total = 0
-	for _, row in Config.Crates.Table do
+	for _, row in cfg.Table do
 		total += row.weight
 	end
-	local out: { { key: string, percent: number } } = {}
-	for _, row in Config.Crates.Table do
-		table.insert(out, { key = row.key, percent = row.weight / total * 100 })
+	for _, row in cfg.Table do
+		if row.key == "unit" then
+			for _, unit in Shop.UnitKeys do
+				table.insert(out, { key = "unit:" .. unit, percent = row.weight / total / #Shop.UnitKeys * 100 })
+			end
+		else
+			table.insert(out, { key = row.key, percent = row.weight / total * 100 })
+		end
 	end
 	return out
 end
@@ -512,6 +534,19 @@ function Profile.pathReward(level: number): PathReward
 	return r
 end
 
+-- Живой тест 04.12.2026: премиум-дорога куплена за Robux — её ящики (платная случайная награда) при
+-- Crates.PaidRandom = false сразу фиксированная награда; так окно «Пути» показывает то, что придёт.
+local function paidPath(r: PathReward): PathReward
+	if Config.Crates.PaidRandom or r.crates <= 0 then
+		return r
+	end
+	local c = Config.Crates.Restricted
+	r.medals += r.crates * c.medals
+	r.tokens += r.crates * c.tokens
+	r.crates = 0
+	return r
+end
+
 -- §15ю Ю4: награда премиум-дороги уровня (2…MaxLevel): база + Specials.
 function Profile.premiumReward(level: number): PathReward
 	local cfg = Config.Path.Premium
@@ -536,7 +571,7 @@ function Profile.premiumReward(level: number): PathReward
 		r.crates += sp.crates or 0
 		r.tokens += sp.tokens or 0
 	end
-	return r
+	return paidPath(r)
 end
 
 -- §15ю Ю5: бонус после последнего уровня.
@@ -544,7 +579,7 @@ function Profile.bonusReward(premium: boolean): PathReward
 	local b = if premium then Config.Path.Bonus.premium else Config.Path.Bonus.free
 	local r = emptyPath()
 	r.medals, r.crates = b.medals, b.crates
-	return r
+	return if premium then paidPath(r) else r
 end
 
 -- Опыт, нужный до последнего уровня (всё, что сверх, — к бонусам).
@@ -859,15 +894,12 @@ function Profile.grantProduct(d: Data, kind: string, key: string, purchaseId: st
 			end
 			d.pathPremium = true -- §15ю Ю1: премиум пройденных уровней ждёт на дороге («Забрать всё»)
 		end
-		if pack.weekly then
-			local offer = Shop.weeklyOffer(now or 0)
-			Profile.give(
-				d,
-				Profile.paidReward(
-					{ medals = 0, tokens = offer.tokens, crates = offer.crates, stock = offer.stock },
-					d.noPaidRandom
-				)
-			)
+		if pack.stock ~= nil then
+			Profile.give(d, { medals = 0, tokens = 0, crates = 0, stock = pack.stock })
+		end
+		-- Живой тест 04.12.2026: состав — этого товара (выдан выше), а не недели обработки чека. «Куплено на этой
+		-- неделе» — только если это и есть набор этой недели (чек прошлой недели не закрывает новый набор).
+		if pack.weekly and Shop.weeklyKey(now or 0) == key then
 			d.weeklyWeek = Shop.week(now or 0)
 		end
 		-- §15я Я2: уровни, ускоритель (продлевает), набор оформления.
@@ -908,11 +940,11 @@ function Profile.packAvailable(d: Data, key: string, now: number?): boolean
 	if pack.maxLevel ~= nil and (Profile.levelOf(d.xp)) > pack.maxLevel then
 		return false
 	end
-	if pack.weekly and d.weeklyWeek == Shop.week(now or 0) then
+	if pack.weekly and (d.weeklyWeek == Shop.week(now or 0) or Shop.weeklyKey(now or 0) ~= key) then
 		return false
 	end
-	-- Наборы ящиков — платная случайная награда (PolicyService).
-	if d.noPaidRandom and (pack.crates or 0) > 0 then
+	-- Наборы ящиков — платная случайная награда (PolicyService; к релизу не продаются вовсе — Crates.PaidRandom).
+	if (d.noPaidRandom or not Config.Crates.PaidRandom) and (pack.crates or 0) > 0 then
 		return false
 	end
 	return true

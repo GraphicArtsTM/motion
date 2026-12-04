@@ -117,7 +117,12 @@ export type ProfileInfo = {
 	pathPasses: { [string]: boolean }?, -- §15я Я1: улучшения с «Пути» / купленные геймпассом
 	ownedPasses: { [string]: boolean }?,
 	xpBoostLeft: number?, -- §15я: секунд ускорителя опыта -- §15э Э1: открытая техника (Tanks / Artillery / AntiAir / Missile)
-	weekly: { offer: { stock: { [string]: number }, crates: number, tokens: number, medals: number? }, left: number },
+	weekly: {
+		key: string?, -- набор этой недели (свой товар; живой тест 04.12.2026)
+		offer: { stock: { [string]: number }, crates: number?, tokens: number, medals: number? },
+		left: number,
+		endsAt: number?, -- unix смены недели (живой отсчёт)
+	},
 	noPaidRandom: boolean?, -- сводная правка ч.4: в стране игрока ящики за Robux не продаются (PolicyService)
 	dailyStreak: number,
 	wardrobe: { owned: { [string]: boolean }, equipped: { [string]: string }, flag: Cosmetics.Flag }, -- §11.4
@@ -125,6 +130,7 @@ export type ProfileInfo = {
 	quests: { { kind: string, target: number, progress: number, done: boolean, medals: number, xp: number } },
 	questsBonus: boolean,
 	dayLeft: number,
+	dayEndsAt: number?, -- unix смены дня UTC (живой тест 04.12.2026: отсчёт от времени сервера)
 	elo: number,
 	volume: { sfx: number, music: number }?, -- громкости (§13, этап 10б)
 	hudDensity: string?, -- §15ъ Ч3: плотность интерфейса ("min" | "normal" | "full")

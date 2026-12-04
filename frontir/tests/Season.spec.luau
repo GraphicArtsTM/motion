@@ -128,14 +128,17 @@ T.describe(
 				local second = Profile.applyMatch(d, 1, 0, true, 1, NOW)
 				T.expect(first).toBe(second * Config.Daily.FirstWinMul)
 				T.expect(d.xp).toBe(first + second)
-				T.expect(Profile.packAvailable(d, "Weekly", NOW)).toBe(true)
-				T.expect(Profile.grantProduct(d, "pack", "Weekly", "w1", NOW)).toBe(true)
+				local wk = Shop.weeklyKey(NOW)
+				T.expect(Profile.packAvailable(d, wk, NOW)).toBe(true)
+				T.expect(Profile.grantProduct(d, "pack", wk, "w1", NOW)).toBe(true)
 				local offer = Shop.weeklyOffer(NOW)
+				T.expect(offer.key).toBe(wk)
 				for key, n in offer.stock do
 					T.expect(d.stock[key]).toBe(n)
 				end
-				T.expect(Profile.packAvailable(d, "Weekly", NOW)).toBe(false)
-				T.expect(Profile.packAvailable(d, "Weekly", NOW + 7 * 86400)).toBe(true)
+				T.expect(Profile.packAvailable(d, wk, NOW)).toBe(false)
+				local nextWeek = NOW + 7 * 86400
+				T.expect(Profile.packAvailable(d, Shop.weeklyKey(nextWeek), nextWeek)).toBe(true)
 				T.expect(Shop.weekLeft(NOW) > 0 and Shop.weekLeft(NOW) <= 7 * 86400).toBe(true)
 			end
 		)
@@ -153,7 +156,7 @@ T.describe(
 				d.noPaidRandom = true
 				T.expect(Profile.packAvailable(d, "Crate1", NOW)).toBe(false)
 				T.expect(Profile.packAvailable(d, "Crate5", NOW)).toBe(false)
-				T.expect(Profile.packAvailable(d, "Weekly", NOW)).toBe(true)
+				T.expect(Profile.packAvailable(d, Shop.weeklyKey(NOW), NOW)).toBe(true)
 				-- Куплен всё же (Robux списаны) — замена вместо ящиков.
 				T.expect(Profile.grantProduct(d, "pack", "Crate5", "c5", NOW)).toBe(true)
 				T.expect(d.crates).toBe(0)
@@ -168,17 +171,73 @@ T.describe(
 				end
 				Profile.addXp(d, Profile.xpToMax())
 				Profile.pathClaim(d)
-				T.expect(paid > 0).toBe(true)
+				T.expect(paid).toBe(0)
+				T.expect(free > 0).toBe(true)
 				T.expect(d.crates).toBe(free)
 			end
 		)
-		T.it("где разрешены — всё как было", function()
-			local d = Profile.new()
-			T.expect(Profile.packAvailable(d, "Crate1", NOW)).toBe(true)
-			T.expect(Profile.grantProduct(d, "pack", "Crate5", "c5", NOW)).toBe(true)
-			T.expect(d.crates).toBe(5)
-			local r = { medals = 0, tokens = 0, crates = 2, stock = {} }
-			T.expect(Profile.paidReward(r, false)).toBe(r)
-		end)
+		-- Живой тест 04.12.2026: к релизу платных случайных наград нет ни у кого (Crates.PaidRandom = false).
+		T.it(
+			"к релизу: ящики за Robux не продаются никому, из платного — фиксированная награда",
+			function()
+				T.expect(Config.Crates.PaidRandom).toBe(false)
+				local c = Config.Crates.Restricted
+				local d = Profile.new()
+				T.expect(d.noPaidRandom).toBe(false)
+				T.expect(Profile.packAvailable(d, "Crate1", NOW)).toBe(false)
+				T.expect(Profile.packAvailable(d, "Crate5", NOW)).toBe(false)
+				-- Старый чек набора ящиков всё же пришёл (Robux списаны) — замена, не ящики.
+				T.expect(Profile.grantProduct(d, "pack", "Crate5", "c5", NOW)).toBe(true)
+				T.expect(d.crates).toBe(0)
+				T.expect(d.medals).toBe(5 * c.medals)
+				T.expect(d.tokens).toBe(5 * c.tokens)
+				local r = { medals = 0, tokens = 0, crates = 2, stock = {} }
+				T.expect(Profile.paidReward(r, false).crates).toBe(0)
+				-- Премиум-дорога и её бонус без ящиков; окно «Пути» показывает ту же награду, что придёт.
+				for lv = 2, Config.Profile.MaxLevel do
+					T.expect(Profile.premiumReward(lv).crates).toBe(0)
+				end
+				local special = Profile.premiumReward(50) -- Specials[50] = 5 ящиков
+				T.expect(special.medals >= 5 * c.medals).toBe(true)
+				T.expect(Profile.bonusReward(true).crates).toBe(0)
+				T.expect(Profile.bonusReward(false).crates > 0).toBe(true) -- бесплатный бонус — как есть
+				-- В товарах нет ящиков: ни в наборах на продажу, ни в предложении недели.
+				for _, key in Shop.PackKeys do
+					if Profile.packAvailable(Profile.new(), key, NOW) then
+						T.expect(((Config.Shop.Packs :: any)[key].crates or 0) == 0).toBe(true)
+					end
+				end
+				for w = 0, 7 do
+					T.expect(Shop.weeklyOffer(NOW + w * 7 * 86400).stock ~= nil).toBe(true)
+				end
+			end
+		)
+		T.it(
+			"шансы ящика — каждый исход отдельно; гарантированный следующий — джекпот 100%",
+			function()
+				local odds = Profile.crateOdds(0)
+				local units = 0
+				for _, o in odds do
+					T.expect(o.key ~= "unit").toBe(true)
+					if string.sub(o.key, 1, 5) == "unit:" then
+						units += 1
+					end
+				end
+				T.expect(units).toBe(#Shop.UnitKeys)
+				local sure = Profile.crateOdds(Config.Crates.Pity - 1)
+				local sum = 0
+				for _, o in sure do
+					sum += o.percent
+					T.expect(o.percent).toBe(if o.key == "jackpot" then 100 else 0)
+				end
+				T.expect(sum).toBe(100)
+				-- И правда джекпот: Pity − 1 ящиков без него — следующий джекпот.
+				local d = Profile.new()
+				d.crates, d.pity = 1, Config.Crates.Pity - 1
+				T.expect((Profile.openCrate(d, function(_n: number): number
+					return 1
+				end))).toBe("jackpot")
+			end
+		)
 	end
 )

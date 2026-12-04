@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ClientState = require(Shared:WaitForChild("ClientState"))
 local Config = require(Shared:WaitForChild("Config"))
+local Countdown = require(Shared:WaitForChild("Countdown"))
 local MapThumbs = require(Shared:WaitForChild("MapThumbs"))
 local Ranks = require(Shared:WaitForChild("Ranks"))
 local Strings = require(Shared:WaitForChild("Strings"))
@@ -849,14 +850,23 @@ function MainMenu.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, mapNa
 			questsNote.Text = if p.questsBonus
 				then t("menu.questsBonusDone")
 				else string.format(t("menu.questsBonus"), Config.Quests.AllDoneTokens)
-			questsNew.Text = string.format(t("menu.questsNew"), math.max(0, p.dayLeft) // 3600)
+			-- Живой тест 04.12.2026: остаток — от времени сервера сейчас (меню открыто долго — не устаревает),
+			-- в последний час — минуты.
+			local serverNow = workspace:GetServerTimeNow()
+			local unit, n = Countdown.short(Countdown.left(p.dayEndsAt or (serverNow + p.dayLeft), serverNow))
+			questsNew.Text = if unit == "h"
+				then string.format(t("menu.questsNew"), n)
+				elseif unit == "m" then string.format(t("menu.questsNewMin"), n)
+				else t("menu.questsNewNow")
 		end
 
 		-- Предложение недели и ежедневная награда.
 		offer.Visible = p ~= nil
 		if p ~= nil then
 			weeklyWhat.Text = act.rewardText(p.weekly.offer)
-			weeklyLeft.Text = string.format(t("menu.weeklyLeft"), act.timeLeft(p.weekly.left))
+			local serverNow = workspace:GetServerTimeNow()
+			local weekLeft = Countdown.left(p.weekly.endsAt or (serverNow + p.weekly.left), serverNow)
+			weeklyLeft.Text = string.format(t("menu.weeklyLeft"), act.timeLeft(math.floor(weekLeft)))
 			dailyLine.Text = string.format(t("menu.dailyStreak"), p.dailyStreak)
 				.. "  ·  "
 				.. string.format(t("menu.crates"), p.crates)

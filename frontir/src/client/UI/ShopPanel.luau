@@ -182,6 +182,11 @@ function ShopPanel.new(
 	local function packPrompt(key: string)
 		prompt("product", (Config.Shop.Packs :: any)[key].id)
 	end
+	-- Живой тест 04.12.2026: у каждого состава недели свой товар — окно покупает набор, который показало.
+	local function weeklyKey(): string
+		local p = cs.profile
+		return if p ~= nil and p.weekly.key ~= nil then p.weekly.key else Shop.weeklyKey(os.time())
+	end
 
 	-- Метка в правом верхнем углу карточки: «ХИТ», «НОВОЕ», «ВЫГОДНО −N%».
 	local function ribbon(parent: GuiObject): TextLabel
@@ -340,7 +345,7 @@ function ShopPanel.new(
 	local weekly = offer(mainPage, "shop.Weekly", 2, 150, false)
 	weekly.title.Text = t("shop.Weekly")
 	local weeklyBuy = offerButton(weekly, "", "primary", 1, function()
-		packPrompt("Weekly")
+		packPrompt(weeklyKey())
 	end)
 	local recruit = offer(mainPage, "shop.Recruit", 3, 140, false)
 	recruit.title.Text = t("shop.Recruit")
@@ -377,8 +382,9 @@ function ShopPanel.new(
 		local buy = CardKit.button(card.actions, string.format(t("shop.robux"), cfg.price), "primary", 1)
 		Session.connect(buy.Activated, function()
 			local p = cs.profile
-			if p ~= nil and p.packs[key] then
-				packPrompt(key)
+			local k = if key == "Weekly" then weeklyKey() else key
+			if p ~= nil and p.packs[k] then
+				packPrompt(k)
 			end
 		end)
 		local r = ribbon(card.frame)
@@ -426,15 +432,24 @@ function ShopPanel.new(
 	-- Ящики: шансы до покупки, 1 и 5 за Robux, открыть.
 	local crates = offer(win.page("crates"), "shop.Crates", 1, 230, false)
 	crates.title.Text = t("shop.crates")
-	local oddsParts: { string } = {}
-	for _, o in Profile.crateOdds() do
-		table.insert(oddsParts, string.format("%s %.0f%%", Strings.get("shop.odds." .. o.key, lang), o.percent))
+	-- Живой тест 04.12.2026: фактические шансы следующего ящика — каждый исход отдельно, с учётом гарантии.
+	local function oddsText(pity: number): string
+		local parts: { string } = {}
+		for _, o in Profile.crateOdds(pity) do
+			local unit = string.match(o.key, "^unit:(.+)$")
+			local name = if unit ~= nil then t("shop." .. unit) else Strings.get("shop.odds." .. o.key, lang)
+			local pct = if o.percent > 0 and o.percent < 10
+				then string.format("%.2g%%", o.percent)
+				else string.format("%.0f%%", o.percent)
+			table.insert(parts, name .. " " .. pct)
+		end
+		return t("shop.odds")
+			.. " "
+			.. table.concat(parts, " · ")
+			.. "\n"
+			.. string.format(t("shop.pity"), Config.Crates.Pity)
 	end
-	crates.sub.Text = t("shop.odds")
-		.. " "
-		.. table.concat(oddsParts, " · ")
-		.. "\n"
-		.. string.format(t("shop.pity"), Config.Crates.Pity)
+	crates.sub.Text = oddsText(0)
 	setRibbon(crates.ribbon, "Crate5", savingOf("Crate5"))
 	local openCrate = offerButton(crates, t("shop.openCrate"), "good", 1, function()
 		send("openCrate", {})
@@ -559,10 +574,11 @@ function ShopPanel.new(
 		heroOpen.Visible = premium
 		hero.edge.Color = Theme.Colors.Gold
 		local offerNow = p.weekly.offer
+		local wk = weeklyKey()
 		weekly.line.Text = rewardText(offerNow, lang)
-		weeklyBuy.Visible = p.packs.Weekly == true
-		weeklyBuy.Text = if p.packs.Weekly then string.format(t("shop.robux"), packs.Weekly.price) else t("shop.bought")
-		setRibbon(weekly.ribbon, "Weekly", if p.packs.Weekly then savingOf("Weekly") else 0)
+		weeklyBuy.Visible = p.packs[wk] == true
+		weeklyBuy.Text = if p.packs[wk] then string.format(t("shop.robux"), packs[wk].price) else t("shop.bought")
+		setRibbon(weekly.ribbon, wk, if p.packs[wk] then savingOf(wk) else 0)
 		recruit.frame.Visible = p.packs.Recruit == true
 		recruitBuy.Text = string.format(t("shop.robux"), packs.Recruit.price)
 		boost1.Text = string.format(t("shop.xpBoostBuy"), t("shop.hours24"), packs.XpBoost1.price)
@@ -574,10 +590,11 @@ function ShopPanel.new(
 
 		-- Сетки наборов.
 		for _, row in packCards do
-			local cfg = packs[row.key]
+			local key = if row.key == "Weekly" then wk else row.key
+			local cfg = packs[key]
 			-- Ящики за Robux там, где платные случайные награды запрещены (PolicyService), не продаются.
-			local blocked = p.noPaidRandom == true and (cfg.crates or 0) > 0
-			local available = p.packs[row.key] == true and not blocked
+			local blocked = (p.noPaidRandom == true or not Config.Crates.PaidRandom) and (cfg.crates or 0) > 0
+			local available = p.packs[key] == true and not blocked
 			local premiumOwned = cfg.premiumPath and premium
 			row.buy.Visible = available
 			stylePrice(row.buy, false, "", cfg.price)
@@ -601,7 +618,7 @@ function ShopPanel.new(
 				then Theme.Colors.Good
 				elseif row.key == "PathPremium" then Theme.Colors.Gold
 				else Theme.Colors.PanelBorder
-			setRibbon(row.ribbon, row.key, if available then savingOf(row.key) else 0)
+			setRibbon(row.ribbon, key, if available then savingOf(key) else 0)
 			row.ribbon.Visible = row.ribbon.Visible and available
 		end
 
@@ -628,13 +645,17 @@ function ShopPanel.new(
 		-- Ящики.
 		crates.line.Text = string.format(t("shop.crateLine"), p.crates, p.pityLeft)
 		openCrate.Visible = p.crates > 0
-		local cratesBlocked = p.noPaidRandom == true
+		-- Живой тест 04.12.2026: к релизу ящики за Robux не продаются вовсе (Config.Crates.PaidRandom).
+		local cratesBlocked = p.noPaidRandom == true or not Config.Crates.PaidRandom
+		crates.sub.Text = oddsText(Config.Crates.Pity - p.pityLeft)
 		crate1.Visible = not cratesBlocked
 		crate5.Visible = not cratesBlocked
 		crate1.Text = string.format(t("shop.buyCrates"), packs.Crate1.crates, packs.Crate1.price)
 		crate5.Text = string.format(t("shop.buyCrates"), packs.Crate5.crates, packs.Crate5.price)
 		crates.ribbon.Visible = not cratesBlocked and savingOf("Crate5") > 0
-		if cratesBlocked then
+		if not Config.Crates.PaidRandom then
+			crates.sub.Text ..= "\n" .. t("shop.crateFreeOnly")
+		elseif cratesBlocked then
 			crates.sub.Text = t("shop.crateRestricted")
 		end
 

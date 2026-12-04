@@ -284,6 +284,10 @@ ITEMS["shop.Weekly"] = function(c)
 	icon(c, "money", 24, 8, 2)
 	spark(c, 42, 6, "White")
 end
+-- Живой тест 04.12.2026: у каждого состава недели свой товар — картинка общая.
+ITEMS["shop.Weekly2"] = ITEMS["shop.Weekly"]
+ITEMS["shop.Weekly3"] = ITEMS["shop.Weekly"]
+ITEMS["shop.Weekly4"] = ITEMS["shop.Weekly"]
 
 -- Задания.
 ITEMS["quest.play"] = function(c)

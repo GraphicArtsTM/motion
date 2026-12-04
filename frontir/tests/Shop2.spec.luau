@@ -134,16 +134,18 @@ T.describe("Магазин 2.0: без противоречий (§15я Я1)", f
 		"выгода наборов честная: набор дешевле частей; у каждого товара — цена и картинка",
 		function()
 			local ItemArt = require("../src/shared/ItemArt")
-			for _, key in { "Crate5", "XpBoost7", "PathPremiumPlus", "Weekly" } do
+			for _, key in { "Crate5", "XpBoost7", "PathPremiumPlus", "Weekly", "Weekly2", "Weekly3", "Weekly4" } do
 				local cfg = (Config.Shop.Packs :: any)[key]
 				local parts = Shop.partsPrice(key, NOW) :: number
 				T.expect(parts > cfg.price).toBe(true)
 				T.expect(Shop.saving(cfg.price, parts) > 0).toBe(true)
 			end
-			-- Предложение недели дешевле частей в КАЖДУЮ неделю круга.
-			for w = 0, #Config.Shop.WeeklyOffers - 1 do
-				local at = Config.Modes.WeekStartUnix + w * 7 * 86400 + 3600
-				T.expect((Shop.partsPrice("Weekly", at) :: number) > Config.Shop.Packs.Weekly.price).toBe(true)
+			-- Предложение недели дешевле частей в КАЖДУЮ неделю круга (у каждого состава — свой товар, без ящиков).
+			for _, key in Config.Shop.WeeklyOffers do
+				local cfg = (Config.Shop.Packs :: any)[key]
+				T.expect(cfg.weekly).toBe(true)
+				T.expect(cfg.crates == nil or cfg.crates == 0).toBe(true)
+				T.expect((Shop.partsPrice(key, NOW) :: number) > cfg.price).toBe(true)
 			end
 			T.expect(Shop.saving(100, 90)).toBe(0)
 			T.expect(Shop.saving(50, 100)).toBe(50)
@@ -224,5 +226,65 @@ T.describe("Повтор того, что уже есть, — медалями 
 		T.expect(Profile.grantProduct(d, "pack", "Medals", "m2", NOW)).toBe(true)
 		T.expect(d.medals).toBe(Config.Shop.Packs.Medals.medals * 2)
 		T.expect(Shop.robuxMedals(Config.Shop.Packs.Medals.price)).toBe(Config.Shop.Packs.Medals.medals)
+	end)
+end)
+
+-- Живой тест 04.12.2026: игроку показали один состав, чек обработан уже после смены недели — выдаётся показанный.
+T.describe("Предложение недели: у каждого состава свой товар", function()
+	T.it(
+		"у составов разные id; чек выдаёт состав своего товара, а не недели обработки",
+		function()
+			local seen: { [number]: boolean } = {}
+			for _, key in Config.Shop.WeeklyOffers do
+				local cfg = (Config.Shop.Packs :: any)[key]
+				if cfg.id ~= 0 then
+					T.expect(seen[cfg.id]).toBe(nil)
+					seen[cfg.id] = true
+					local kind, found = Shop.productById(cfg.id)
+					T.expect(kind).toBe("pack")
+					T.expect(found).toBe(key)
+				end
+			end
+			-- Показали набор недели W, чек дошёл на неделе W+1 (там уже другой набор, если товаров больше одного).
+			local shown = Shop.weeklyKey(NOW)
+			local later = NOW + 7 * 86400
+			local d = Profile.new()
+			T.expect(Profile.grantProduct(d, "pack", shown, "late", later)).toBe(true)
+			local pack = (Config.Shop.Packs :: any)[shown]
+			for key, n in pack.stock do
+				T.expect(d.stock[key]).toBe(n)
+			end
+			T.expect(d.tokens).toBe(pack.tokens)
+			T.expect(d.medals).toBe(pack.medals)
+			-- Новый набор недели W+1 этот чек не закрывает (если он другой).
+			local now = Shop.weeklyKey(later)
+			T.expect(Profile.packAvailable(d, now, later)).toBe(now ~= shown)
+			-- Чужой неделе набор не продаётся.
+			for _, key in Config.Shop.WeeklyOffers do
+				if key ~= now then
+					T.expect(Profile.packAvailable(Profile.new(), key, later)).toBe(false)
+				end
+			end
+		end
+	)
+
+	T.it("круг недель проходит все составы с товаром", function()
+		local withId = 0
+		for _, key in Config.Shop.WeeklyOffers do
+			if (Config.Shop.Packs :: any)[key].id ~= 0 then
+				withId += 1
+			end
+		end
+		local keys: { [string]: boolean } = {}
+		local n = 0
+		for w = 0, #Config.Shop.WeeklyOffers - 1 do
+			local key = Shop.weeklyKey(NOW + w * 7 * 86400)
+			T.expect((Config.Shop.Packs :: any)[key].id ~= 0).toBe(true)
+			if not keys[key] then
+				keys[key] = true
+				n += 1
+			end
+		end
+		T.expect(n).toBe(withId)
 	end)
 end)

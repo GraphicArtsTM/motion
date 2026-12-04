@@ -156,17 +156,21 @@ Config.PrivateServer = {
 Config.Profile = {
 	Version = 1,
 	StoreName = "FrontirProfile_v1", -- DataStore профилей
-	AutosaveSec = 60,
+	-- Живой тест 2 (04.12.2026): автосохранение — это и пульс блокировки. Живая сессия обновляет её раз в
+	-- AutosaveSec, поэтому чужой сервер забирает профиль, только если блокировка не менялась LockStealSec (больше трёх
+	-- пульсов: сессии нет или она не может писать). Было 60 и 12 — второй сервер забирал живую сессию, и её свежая
+	-- награда пропадала. Ожидание входа (LockRetries × LockRetrySec) — дольше LockStealSec.
+	AutosaveSec = 10,
 	LockStaleSec = 1800, -- блокировка сессии старше — сервер упал, забираем
 	LockRetrySec = 3, -- чужая живая блокировка — повторить через
-	LockRetries = 10, -- §15л ч.3: переход хаб → матч — хаб снимает блокировку при выходе игрока
+	LockRetries = 15, -- §15л ч.3: переход хаб → матч — хаб снимает блокировку при выходе игрока
 	WaitPollSec = 0.2, -- правка по аудиту: повторный вход ждёт идущую загрузку / снятие блокировки — шаг ожидания
 	CloseWaitSec = 25, -- BindToClose ждёт незаконченные загрузки не дольше (Roblox даёт 30 с)
 	-- Живой тест 04.12.2026: снятие блокировки при выходе сорвалось — повторить (пауза 1×, 2×, 3× ReleaseRetrySec:
 	-- всего быстрее LockStealSec); чужая блокировка не менялась LockStealSec, пока ждём, — забираем.
 	ReleaseRetries = 4,
 	ReleaseRetrySec = 1,
-	LockStealSec = 12,
+	LockStealSec = 35,
 	PurchaseLog = 50, -- сколько последних id покупок помнить (продукт не начислится дважды)
 	XpBase = 600, -- опыта до 2-го уровня
 	XpStep = 60, -- §15щ Щ1: каждый следующий уровень дороже на столько (линейно, без «стены» на высоких уровнях)
@@ -216,7 +220,26 @@ Config.Shop = {
 		-- §15ю Ю1: премиум-дорога «Пути командира» — навсегда (заменила пропуск сезона).
 		PathPremium = { id = 3734924202, price = 399, premiumPath = true, tokens = 0, medals = 0 },
 		-- §15я Я1: дешевле частей в каждую неделю; §15ъ цены под рынок: 99 (было 119).
-		Weekly = { id = 3734924217, price = 99, weekly = true, tokens = 0, medals = 0 },
+		-- Живой тест 04.12.2026: у каждого состава недели — свой товар (чек выдаёт то, что показали, даже если
+		-- обработан уже на другой неделе). Состав — в самом наборе; порядок недель — WeeklyOffers. Без ящиков.
+		Weekly = {
+			id = 3734924217,
+			price = 99,
+			weekly = true,
+			stock = { Guards = 1, Airstrike = 1 },
+			tokens = 1,
+			medals = 300,
+		},
+		Weekly2 = { id = 0, price = 99, weekly = true, stock = { Squadron = 1, AirWing = 1 }, tokens = 1, medals = 300 },
+		Weekly3 = { id = 0, price = 99, weekly = true, stock = { Guards = 1, AirWing = 1 }, tokens = 2, medals = 0 },
+		Weekly4 = {
+			id = 0,
+			price = 99,
+			weekly = true,
+			stock = { Airstrike = 1, Mobilize = 1 },
+			tokens = 2,
+			medals = 600,
+		},
 		-- §15я Я2: премиум + уровни, уровни, ускоритель опыта, разовый набор оформления (эксклюзив магазина).
 		PathPremiumPlus = { id = 3734924231, price = 599, premiumPath = true, levels = 10, tokens = 0, medals = 0 },
 		Levels5 = { id = 3734924241, price = 149, levels = 5, tokens = 0, medals = 0 },
@@ -234,13 +257,9 @@ Config.Shop = {
 	XpBoostMul = 2, -- §15я: ускоритель опыта за матчи (с VIP перемножается)
 	-- §15я Я3: метки витрины (hit — «ХИТ», new — «НОВОЕ»; «ВЫГОДНО −N%» считает Shop.saving).
 	Tags = { PathPremium = "hit", PathPremiumPlus = "new", ParadeSet = "new", XpBoost7 = "hit" } :: { [string]: string },
-	-- Предложение недели (§11.3): по номеру недели UTC по кругу; дешевле, чем по отдельности.
-	WeeklyOffers = {
-		{ stock = { Guards = 1, Airstrike = 1 }, crates = 1, tokens = 0 },
-		{ stock = { Squadron = 1, AirWing = 1 }, crates = 1, tokens = 0 },
-		{ stock = { Guards = 1, AirWing = 1 }, crates = 0, tokens = 2 },
-		{ stock = { Airstrike = 1, Mobilize = 1 }, crates = 2, tokens = 0 },
-	} :: { { stock: { [string]: number }, crates: number, tokens: number } },
+	-- Предложение недели (§11.3): ключи наборов по номеру недели UTC по кругу; набор без id продукта (ещё не создан
+	-- на Roblox) пропускается. Дешевле, чем по отдельности (тест Shop2).
+	WeeklyOffers = { "Weekly", "Weekly2", "Weekly3", "Weekly4" },
 }
 
 -- §15л ч.6 Арсенал: особое оружие навсегда за медали (и от уровня), в бой — одно, раз за матч, без «Дуэли».
@@ -425,6 +444,9 @@ Config.Ranks = { Tiers = { 1, 4, 8, 13, 19, 26, 34, 44, 56, 70, 86 } }
 Config.Quests = {
 	PerDay = 3,
 	AllDoneTokens = 1,
+	-- Живой тест 04.12.2026: сервер раз в столько секунд проверяет смену дня UTC и шлёт профиль с новыми заданиями
+	-- (открытое меню не ждёт матча).
+	DayCheckSec = 15,
 	Pool = {
 		{ kind = "play", target = 2, medals = 120, xp = 150 },
 		{ kind = "play", target = 4, medals = 220, xp = 300 },
@@ -498,6 +520,10 @@ Config.Tutorial = {
 -- §11.3 Ящики снабжения: веса наград (шансы видны в окне до покупки) и гарантия джекпота.
 Config.Crates = {
 	Pity = 10, -- не позже этого ящика подряд без джекпота — джекпот
+	-- Живой тест 04.12.2026: к релизу платных случайных наград нет. false — ящики за Robux не продаются, а ящики из
+	-- платного (премиум-дорога «Пути», её бонус, старые чеки наборов ящиков) — фиксированная награда Restricted.
+	-- Бесплатные ящики (ежедневная награда, бесплатная дорога) — как есть, шансы в окне.
+	PaidRandom = false,
 	-- Где платные случайные награды запрещены (PolicyService): ящик за Robux → эта фиксированная награда.
 	Restricted = { medals = 300, tokens = 1 },
 	Table = {

@@ -480,6 +480,49 @@ T.describe(
 				T.expect(f.records[KEY].lock.jobId).toBe("B")
 			end
 		)
+
+		T.it(
+			"пульс блокировки чаще порога, ожидание входа дольше порога (живой тест 2)",
+			function()
+				local cfg = Config.Profile
+				T.expect(cfg.LockStealSec > 3 * cfg.AutosaveSec).toBe(true)
+				T.expect(cfg.LockRetries * cfg.LockRetrySec > cfg.LockStealSec + cfg.LockRetrySec).toBe(true)
+			end
+		)
+
+		T.it(
+			"живая сессия с автосохранением не забирается — её свежая награда доходит до нового сервера",
+			function()
+				local f = fake()
+				local a = manager(f, "A")
+				local s = a.load(1)
+				s.data.medals = 10
+				T.expect(a.save(1)).toBe(true)
+				s.data.medals = 500 -- свежая награда: ещё не записана
+				local cfg = Config.Profile
+				local nextBeat = clock + cfg.AutosaveSec
+				local leaveAt = clock + cfg.LockStealSec + 5 -- игрок держится на A дольше порога
+				local busy = false
+				f.tick = function()
+					if busy then
+						return
+					end
+					busy = true
+					if clock >= leaveAt and a.get(1) ~= nil then
+						a.release(1)
+					elseif clock >= nextBeat then
+						nextBeat = clock + cfg.AutosaveSec
+						a.autosave() -- живая сессия: пульс блокировки
+					end
+					busy = false
+				end
+				local b = manager(f, "B").load(1)
+				f.tick = nil
+				T.expect(b.saving).toBe(true)
+				T.expect(b.data.medals).toBe(500)
+				T.expect(f.records[KEY].lock.jobId).toBe("B")
+			end
+		)
 	end
 )
 
