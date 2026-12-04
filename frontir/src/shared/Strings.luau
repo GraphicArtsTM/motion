@@ -2547,6 +2547,7 @@ local TABLE: { [string]: Entry } = {
 	-- §15ь Л9 короткая полоса: войска дома, «в атаках», кнопка «Строить» (здания — ящиком над полосой)
 	["bar.home"] = { ru = "ВОЙСКА ДОМА", en = "TROOPS HOME" },
 	["bar.inAttacks"] = { ru = "в атаках %s", en = "attacking %s" },
+	["bar.homeFront"] = { ru = "дома %s · в атаках %s", en = "home %s · attacking %s" }, -- телефон: ящик ВОЙСКА
 	["bar.buildButton"] = { ru = "СТРОИТЬ", en = "BUILD" },
 	["bar.queued"] = { ru = "+%d", en = "+%d" },
 	["build.locked"] = { ru = "Нужна технология (Y)", en = "Needs a technology (Y)" },

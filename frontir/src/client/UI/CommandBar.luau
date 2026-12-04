@@ -836,11 +836,19 @@ function CommandBar.new(gui: ScreenGui, _cs: ClientState, lang: Strings.Lang, de
 			then t("bar.noArmy")
 			else string.format(t("bar.inAttacks"), Strings.formatInt(math.floor(front)))
 		frontLabel.TextColor3 = if total < 1 then Theme.Colors.Alert else Theme.Colors.Muted
-		troopsBadge.Text = if total >= 1 then Strings.formatInt(total) else "0"
-		troopsBadge.TextColor3 = armyColor
+		-- §15ь Л9 телефон: на кнопке ВОЙСКА — войска дома (то, что уйдёт в атаку); дома 0 — красный «0».
+		troopsBadge.Text = Strings.formatInt(math.floor(home))
+		troopsBadge.TextColor3 = if home >= 1 then Theme.Colors.Sky else Theme.Colors.Alert
+		local homeText = if total >= 1
+			then string.format(
+				t("bar.homeFront"),
+				Strings.formatInt(math.floor(home)),
+				Strings.formatInt(math.floor(front))
+			)
+			else armyText
 		drawerTitle.Text = if drawerOpen == "build"
 			then t("bar.build")
-			else string.format('%s   <font color="#%s">%s</font>', t("bar.forces"), armyColor:ToHex(), armyText)
+			else string.format('%s   <font color="#%s">%s</font>', t("bar.forces"), armyColor:ToHex(), homeText)
 		local shown = 0
 		for k, s in hireSlots do
 			local info = deps.hireInfo(k)
