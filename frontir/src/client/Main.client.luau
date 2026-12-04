@@ -1280,6 +1280,8 @@ local function runSession(mapId: string, resync: boolean)
 				camera.zoomTo(Config.Render.Feedback.StartZoom, camera.state.viewW / 2, camera.state.viewH / 2)
 			end
 		end,
+		percent = hud.percent, -- §15ь Л11
+		toast = hud.toast,
 	})
 	onSent = function(cell: number, percent: number)
 		targetGuide.onAttack() -- §15ь Л5
@@ -1287,15 +1289,34 @@ local function runSession(mapId: string, resync: boolean)
 		local people = if v ~= nil then v.people else 0
 		-- §15ь Л9: на ничью землю — у цели то, что получится (город — хватит ли силы).
 		local order: OrderPreview.Preview? = nil
+		local march: FeedbackLayer.March? = nil
 		if ClientState.ownerAt(cs, cell) == 0 then
 			local need: number? = nil
 			if table.find(cs.cities, cell) ~= nil then
 				local rebel = cs.rebelSet[MapDataModule.getProvince(map, cell)] == true
 				need = if rebel then Config.Stability.RebelGarrison else Config.Combat.NeutralCityGarrison
+				-- §15ь Л11: «Войска идут к Триполи» и стрелка от ближайшей своей земли.
+				local name = Provinces.cityName(provinces, map, cell)
+				local me = cs.myNation
+				march = {
+					title = string.format(Strings.get("order.march", lang), if lang == "en" then name.en else name.ru),
+					from = if me ~= nil
+						then OrderPreview.source(
+							map.width,
+							map.height,
+							cell,
+							me,
+							Config.Render.Feedback.ArrowSearchCells,
+							function(i: number): number
+								return ClientState.ownerAt(cs, i)
+							end
+						)
+						else nil,
+				}
 			end
 			order = OrderPreview.compute(OrderPreview.fromClient(cs, people, percent, need), lang)
 		end
-		feedback.sent(cell, percent, people, order)
+		feedback.sent(cell, percent, people, order, march)
 	end
 	closeBarDrawer = commandBar.closeDrawer
 

@@ -73,6 +73,8 @@ type Attack = Types.Attack
 
 export type MatchEvent =
 	{ kind: "eliminated", nation: number, by: number }
+	-- §15ь Л11: атака дошла до ничейного города, но силы меньше гарнизона (только людям, не чаще CityShortSec)
+	| { kind: "cityShort", nation: number, cell: number, have: number, need: number }
 	| { kind: "commandTaken", nation: number } -- §15ь Л1: держава бота перешла к человеку
 	-- §15з «часы судного дня»: держава ниже планки (left — секунд до распада) и распад
 	| { kind: "doomWarning", nation: number, bar: number, left: number }
@@ -370,6 +372,7 @@ export type Match = {
 	firstOptions: { [number]: { FirstTarget.Option } }, -- §15ь Л7: два варианта первого города (прибрежный, в глубине)
 	firstDone: { [number]: boolean }, -- §15ь Л7: варианты уже показывались (город взят или время вышло)
 	firstTask: { [number]: boolean }, -- §15ь Л8: задача на первый город уже выдавалась
+	cityShortAt: { [number]: number }, -- §15ь Л11: ключ держава×клетка → simTime, раньше которого не повторять
 	settings: ServerSettings.Settings?, -- настройки частного сервера (§5.4); nil — обычный сервер
 	-- Магазин и профиль (§11.1, §11.2, этап 9а): перки геймпассов, бусты за матч, открытые генералы.
 	perks: { [number]: Shop.Perks },
@@ -563,6 +566,7 @@ function MatchSim.new(map: MapData, seed: number): Match
 		firstOptions = {},
 		firstDone = {},
 		firstTask = {},
+		cityShortAt = {},
 		settings = nil,
 		perks = {},
 		boostsUsed = {},
@@ -3262,7 +3266,26 @@ local function neutralCityTaker(m: Match, a: Attack): ((cell: number) -> boolean
 	return function(cell: number): boolean
 		local rebel = Stability.isRebel(m.stability, MapData.getProvince(m.map, cell))
 		local garrison = if rebel then Config.Stability.RebelGarrison else Config.Combat.NeutralCityGarrison
-		if Forces.total(a.forces) < garrison - 1e-3 then -- §15ь Л6: допуск на дробные доли (CityForce)
+		local have = Forces.total(a.forces)
+		if have < garrison - 1e-3 then -- §15ь Л6: допуск на дробные доли (CityForce)
+			-- §15ь Л11: человеку — почему не взят город, куда он целился (у focus; раз в CityShortSec на город).
+			local n = m.nations[a.attacker]
+			local focus = a.focus
+			local w = m.grid.width
+			local aimed = focus ~= nil
+				and math.max(math.abs(focus % w - cell % w), math.abs(focus // w - cell // w))
+					<= Config.Tutorial.Target.SnapCells
+			if aimed and n ~= nil and not n.isBot then
+				local key = a.attacker * m.grid.size + cell
+				local at = m.cityShortAt[key]
+				if at == nil or m.simTime >= at then
+					m.cityShortAt[key] = m.simTime + Config.OrderFeedback.CityShortSec
+					table.insert(
+						m.events,
+						{ kind = "cityShort", nation = a.attacker, cell = cell, have = have, need = garrison }
+					)
+				end
+			end
 			return false
 		end
 		Forces.applyDamage(a.forces, garrison)

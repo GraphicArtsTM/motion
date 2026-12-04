@@ -90,6 +90,50 @@ T.describe("Сила на город (§15ь Л6)", function()
 			T.expect(run(CityForce.plan(600, 0, 0.25, NEED, STEPS).suggest :: number)).toBe(true)
 		end
 	)
+
+	T.it(
+		"§15ь Л11: не хватило силы на город — событие cityShort (сколько было, сколько нужно), не чаще CityShortSec",
+		function()
+			local m = MatchSim.new(Fixtures.pangea, 81)
+			m.victory = false
+			local me = MatchSim.addPlayer(m, 1, "Игрок") :: number
+			MatchSim.startPick(m)
+			while m.phase ~= "Play" do
+				MatchSim.step(m, DT)
+			end
+			for _, n in m.nations do
+				m.botNextThink[n.id] = math.huge
+			end
+			local n = m.nations[me]
+			local city =
+				FirstTarget.find(m.grid, m.map, me, n.capital :: number, Config.Tutorial.Target.SearchCells) :: number
+			Forces.add(n.home, INF, 600)
+			n.people = 100000
+			MatchSim.applyIntent(m, me, { kind = "attack", target = 0, percent = 0.25, focus = city })
+			local shorts: { any } = {}
+			local first: number? = nil
+			for _ = 1, 60 * Config.Sim.TickRate do
+				table.clear(m.events)
+				MatchSim.step(m, DT)
+				for _, e in m.events do
+					local ev: any = e
+					if ev.kind == "cityShort" and ev.nation == me then
+						table.insert(shorts, ev)
+						first = first or m.simTime
+					end
+				end
+			end
+			T.expect(#shorts >= 1).toBe(true)
+			for _, e in shorts do
+				T.expect(e.cell).toBe(city) -- только город, куда целились (у focus), не все города на границе
+			end
+			T.expect(shorts[1].need).toBe(NEED)
+			T.expect(shorts[1].have < NEED).toBe(true)
+			-- Не чаще CityShortSec игровых секунд: за прошедшее время — не больше стольких раз.
+			local span = m.simTime - (first :: number)
+			T.expect(#shorts <= 1 + math.floor(span / Config.OrderFeedback.CityShortSec)).toBe(true)
+		end
+	)
 end)
 
 T.describe("Выбор столицы (§15ь Л6)", function()

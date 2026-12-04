@@ -35,17 +35,23 @@ export type Deps = {
 	armyLabel: TextLabel, -- над чем всплывает «+N»
 	army: () -> number, -- войска сейчас (дома и на фронтах)
 	toCapital: (cell: number) -> (), -- камера к своей столице (старт матча)
+	percent: () -> number, -- §15ь Л11: доля атаки сейчас (что посоветовать, когда город не взят)
+	toast: (text: string) -> (), -- §15ь Л11: строка в ленту
 }
 
+-- §15ь Л11: приказ на город — заголовок «Войска идут к X» и откуда стрелка (своя клетка у цели).
+export type March = { title: string, from: number? }
+
 export type FeedbackLayer = {
-	sent: (cell: number, percent: number, people: number, order: OrderPreview.Preview?) -> (), -- нажатие атаки (§15ь Л9: order — приказ у цели)
+	sent: (cell: number, percent: number, people: number, order: OrderPreview.Preview?, march: March?) -> (), -- нажатие атаки (§15ь Л9: order — приказ у цели; Л11: march — к городу)
 	onEvents: (events: { any }) -> (),
 	onSnapshot: () -> (),
 	onDelta: (cells: { number }) -> (),
 	update: (now: number, state: CameraState) -> (),
 }
 
-type Floater = { label: TextLabel, cell: number, born: number, life: number, rise: number }
+type Floater = { label: TextLabel, cell: number, born: number, life: number, rise: number, dy: number }
+type Arrow = { line: Frame, headA: Frame, headB: Frame, from: number, to: number, born: number }
 type Flash = { frame: Frame, cell: number, born: number }
 type Coin = { frame: Frame, x0: number, y0: number, k: number, n: number, born: number, done: boolean }
 
@@ -92,7 +98,7 @@ function FeedbackLayer.new(
 
 	-- Надписи на карте («→ N», «Готово!»): поднимаются и тают.
 	local floaters: { Floater } = {}
-	local function floatText(cell: number, text: string, color: Color3, size: number, life: number)
+	local function floatText(cell: number, text: string, color: Color3, size: number, life: number, dy: number?)
 		if #floaters >= 12 or not inView(cell) then
 			return
 		end
@@ -108,7 +114,47 @@ function FeedbackLayer.new(
 		l.ZIndex = 46
 		l.Text = text
 		l.Parent = canvas
-		table.insert(floaters, { label = l, cell = cell, born = os.clock(), life = life, rise = 26 })
+		table.insert(floaters, { label = l, cell = cell, born = os.clock(), life = life, rise = 26, dy = dy or 0 })
+	end
+
+	-- §15ь Л11: стрелка «куда идут войска» — от своей клетки к цели; дорисовывается за треть жизни и тает.
+	local arrows: { Arrow } = {}
+	local function bar(color: Color3): Frame
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.BorderSizePixel = 0
+		f.BackgroundColor3 = color
+		f.ZIndex = 45
+		f.Parent = canvas
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0.5, 0)
+		c.Parent = f
+		return f
+	end
+	local function addArrow(from: number, to: number)
+		if from == to then
+			return
+		end
+		if #arrows >= 3 then
+			local old = table.remove(arrows, 1) :: Arrow
+			old.line:Destroy()
+			old.headA:Destroy()
+			old.headB:Destroy()
+		end
+		local color = Theme.color("White")
+		table.insert(arrows, {
+			line = bar(color),
+			headA = bar(color),
+			headB = bar(color),
+			from = from,
+			to = to,
+			born = os.clock(),
+		})
+	end
+	local function place(f: Frame, x: number, y: number, len: number, deg: number)
+		f.Position = UDim2.fromOffset(x, y)
+		f.Size = UDim2.fromOffset(len, cfg.ArrowPx)
+		f.Rotation = deg
 	end
 
 	-- Вспышки роста (пул).
@@ -262,6 +308,14 @@ function FeedbackLayer.new(
 				floatText(cell, Strings.get("fx.built", lang), Theme.Colors.Gold, cfg.BuiltPx, 1.4)
 			elseif (e.kind == "taskDone" or e.kind == "trophy" or e.kind == "trainStop") and cell ~= nil then
 				flyCoins(cell)
+			elseif e.kind == "cityShort" and cell ~= nil then
+				-- §15ь Л11: почему город не взят и что сделать — у города и строкой в ленте.
+				local have, need = tonumber(e.have) or 0, tonumber(e.need) or 0
+				local why = OrderPreview.failed(have, need, lang)
+				local fix = OrderPreview.fix(OrderPreview.fromClient(cs, 0, deps.percent(), need), lang)
+				floatText(cell, why, Theme.Colors.Alert, cfg.OrderPx, cfg.FailSec)
+				floatText(cell, fix, Theme.Colors.Gold, cfg.OrderPx - 2, cfg.FailSec, -(cfg.OrderPx + 6))
+				deps.toast(why .. " · " .. fix)
 			end
 		end
 	end
@@ -307,9 +361,41 @@ function FeedbackLayer.new(
 				table.remove(floaters, k)
 			else
 				local cx, cy = f.cell % w, f.cell // w
-				f.label.Position = UDim2.fromOffset((cx + 0.5) * zoom, cy * zoom - f.rise * t)
+				f.label.Position = UDim2.fromOffset((cx + 0.5) * zoom, cy * zoom - f.rise * t - f.dy)
 				f.label.TextTransparency = t * t
 				f.label.TextStrokeTransparency = 0.25 + 0.75 * t
+				k += 1
+			end
+		end
+		-- §15ь Л11: стрелки направления.
+		k = 1
+		while k <= #arrows do
+			local a = arrows[k]
+			local t = (now - a.born) / cfg.ArrowSec
+			if t >= 1 then
+				a.line:Destroy()
+				a.headA:Destroy()
+				a.headB:Destroy()
+				table.remove(arrows, k)
+			else
+				local x0, y0 = (a.from % w + 0.5) * zoom, (a.from // w + 0.5) * zoom
+				local x1, y1 = (a.to % w + 0.5) * zoom, (a.to // w + 0.5) * zoom
+				local grow = math.clamp(t * 3, 0, 1)
+				local ex, ey = x0 + (x1 - x0) * grow, y0 + (y1 - y0) * grow
+				local dx, dy = ex - x0, ey - y0
+				local len = math.sqrt(dx * dx + dy * dy)
+				local deg = math.deg(math.atan2(y1 - y0, x1 - x0))
+				place(a.line, (x0 + ex) / 2, (y0 + ey) / 2, len, deg)
+				local head = math.max(10, cfg.ArrowPx * 3)
+				for i, f in { a.headA, a.headB } do
+					local hd = deg + (if i == 1 then 150 else -150)
+					local r = math.rad(hd)
+					place(f, ex + math.cos(r) * head / 2, ey + math.sin(r) * head / 2, head, hd)
+				end
+				local fade = math.clamp((t - 0.6) / 0.4, 0, 1)
+				for _, f in { a.line, a.headA, a.headB } do
+					f.BackgroundTransparency = 0.1 + 0.9 * fade
+				end
 				k += 1
 			end
 		end
@@ -390,7 +476,14 @@ function FeedbackLayer.new(
 	end
 
 	return {
-		sent = function(cell: number, percent: number, people: number, order: OrderPreview.Preview?)
+		sent = function(cell: number, percent: number, people: number, order: OrderPreview.Preview?, march: March?)
+			-- §15ь Л11: к городу — «Войска идут к X» над прогнозом и стрелка от своей земли.
+			if march ~= nil then
+				floatText(cell, march.title, Theme.color("White"), cfg.OrderPx, cfg.OrderSec, cfg.OrderPx + 6)
+				if march.from ~= nil then
+					addArrow(march.from, cell)
+				end
+			end
 			-- §15ь Л9: приказ на ничью землю — у цели то, что получится («Расширение · N человек», «X / Y силы · …»).
 			if order ~= nil then
 				local color = if order.tone == "good"

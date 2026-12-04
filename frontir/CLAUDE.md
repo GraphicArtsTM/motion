@@ -521,6 +521,10 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   `MapHighlightLayer.setFocus`. Верх: условие победы (`hud.winLand / winTeam`), своя доля — только `PlaceChip`.
   Активная цель — `Config.Hud.Goal` (`HudFocus.isGoal`: вне счёта, кроме `clean`, `phone`, «минимума»), `TaskCard` —
   сразу после `PhaseBanner` в `TopCenter`, кнопка «Показать на карте» у любой задачи.
+- §15ь Л11: цепочка одного клика. `TaskCard`: у города кнопка `task.goto` «📍 К X» + вспышка кольца (`PingSec`),
+  под кольцом прогноз `OrderPreview.compute` (мигает при смене `attack.percent()`). Приказ на город — `FeedbackLayer.sent`
+  с `March` (заголовок `order.march`, стрелка от `OrderPreview.source`). Сервер: `neutralCityTaker` шлёт `cityShort`
+  (только город у `focus`, `Config.OrderFeedback.CityShortSec`), клиент — `OrderPreview.failed` + `fix` у города и в ленте.
 
 ## Звук и музыка (этап 10б)
 - Файлы звуков генерирует `tools/sfx_gen` (`tools/lib/Synth`, `tools/lib/SoundBank`) в `assets/audio`; в игру —

@@ -18,6 +18,7 @@ local CameraMath = require(Shared:WaitForChild("CameraMath"))
 local ClientState = require(Shared:WaitForChild("ClientState"))
 local Config = require(Shared:WaitForChild("Config"))
 local MapData = require(Shared:WaitForChild("MapData"))
+local OrderPreview = require(Shared:WaitForChild("OrderPreview"))
 local Provinces = require(Shared:WaitForChild("Provinces"))
 local Strings = require(Shared:WaitForChild("Strings"))
 
@@ -203,6 +204,35 @@ function TaskCard.new(
 	ringStroke.Color = Theme.Colors.Gold
 	ringStroke.Thickness = 3
 	ringStroke.Parent = ring
+	-- §15ь Л11: прогноз приказа под кольцом — «Отправишь 150 силы · нужно 300 — не хватает 150».
+	local forecast = Instance.new("TextLabel")
+	forecast.Name = "TaskForecast"
+	forecast.AnchorPoint = Vector2.new(0.5, 0)
+	forecast.AutomaticSize = Enum.AutomaticSize.X
+	forecast.Size = UDim2.fromOffset(0, cfg.ForecastPx + 8)
+	forecast.BackgroundColor3 = Theme.Colors.PanelBg
+	forecast.BackgroundTransparency = 0.25
+	forecast.BorderSizePixel = 0
+	forecast.FontFace = Theme.FontBold
+	forecast.TextSize = cfg.ForecastPx
+	forecast.TextColor3 = Theme.Colors.Text
+	forecast.Visible = false
+	forecast.ZIndex = 9
+	forecast.Parent = canvas
+	local forecastPad = Instance.new("UIPadding")
+	forecastPad.PaddingLeft = UDim.new(0, 8)
+	forecastPad.PaddingRight = UDim.new(0, 8)
+	forecastPad.Parent = forecast
+	local forecastCorner = Instance.new("UICorner")
+	forecastCorner.CornerRadius = UDim.new(0, 6)
+	forecastCorner.Parent = forecast
+	local forecastStroke = Instance.new("UIStroke")
+	forecastStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	forecastStroke.Thickness = 1.5
+	forecastStroke.Parent = forecast
+	local pingUntil = 0
+	local blinkUntil = 0
+	local lastPercent = -1
 
 	local shownId = 0
 	local shownKind = ""
@@ -255,6 +285,7 @@ function TaskCard.new(
 		local c = target()
 		if c ~= nil then
 			focus(c)
+			pingUntil = os.clock() + cfg.PingSec -- §15ь Л11: кольцо вспыхивает — «вот он»
 		end
 	end)
 	Session.connect(suggestBtn.Activated, function()
@@ -325,7 +356,10 @@ function TaskCard.new(
 		end
 		-- §15ь Л10: «Показать на карте» — у задачи любого вида (город, фронт — к цели; земля, стройка — к столице).
 		gotoBtn.Visible = target() ~= nil
-		gotoBtn.Text = t("task.showOnMap")
+		-- §15ь Л11: у города — «📍 К Триполи» (куда ведёт кнопка — видно сразу).
+		gotoBtn.Text = if task.kind == "City"
+			then string.format(t("task.goto"), cityName(task.cell))
+			else t("task.showOnMap")
 		gotoBtn.Size = if p ~= nil then UDim2.new(0.5, -3, 0, 30) else UDim2.new(1, 0, 0, 30)
 		actions.Visible = gotoBtn.Visible or p ~= nil
 	end
@@ -389,6 +423,7 @@ function TaskCard.new(
 		frame.Visible = playing and (task ~= nil or flashing)
 		if not frame.Visible then
 			ring.Visible = false
+			forecast.Visible = false
 			return
 		end
 		skip.Visible = not flashing
@@ -408,6 +443,7 @@ function TaskCard.new(
 				else Theme.Colors.PanelBg
 			frame.BackgroundTransparency = if flashGood then Theme.PanelAlpha else 0.3 + 0.5 * (1 - k)
 			ring.Visible = false
+			forecast.Visible = false
 			return
 		end
 		frame.BackgroundColor3 = Theme.Colors.PanelBg
@@ -415,6 +451,7 @@ function TaskCard.new(
 		text.TextColor3 = Theme.Colors.Text
 		if task == nil or msg == nil then
 			ring.Visible = false
+			forecast.Visible = false
 			return
 		end
 		if task.id ~= shownId then
@@ -437,13 +474,43 @@ function TaskCard.new(
 			local x = (CameraMath.cellEdge(zoom, cx) + CameraMath.cellEdge(zoom, cx + 1)) / 2
 			local y = (CameraMath.cellEdge(zoom, cy) + CameraMath.cellEdge(zoom, cy + 1)) / 2
 			local pulse = 0.5 + 0.5 * math.sin(now * 2 * math.pi / cfg.PulseSec)
-			local side = math.max(cfg.RingMinPx * 2, cfg.RingCells * 2 * zoom) * (1 + 0.15 * pulse)
+			local base = math.max(cfg.RingMinPx * 2, cfg.RingCells * 2 * zoom)
+			local side = base * (1 + 0.15 * pulse)
+			-- §15ь Л11: после «📍 К городу» кольцо сходится к городу из широкого.
+			local clockNow = os.clock()
+			local ping = math.clamp((pingUntil - clockNow) / cfg.PingSec, 0, 1)
+			side *= 1 + (cfg.PingGrow - 1) * ping * ping
 			ring.Position = UDim2.fromOffset(x, y)
 			ring.Size = UDim2.fromOffset(side, side)
-			ringStroke.Transparency = 0.1 + 0.4 * pulse
+			ringStroke.Transparency = if ping > 0 then 0 else 0.1 + 0.4 * pulse
+			ringStroke.Thickness = 3 + 3 * ping
 			ring.Visible = true
+			-- §15ь Л11: прогноз под кольцом — сколько уйдёт при текущей доле; новая доля — надпись мигает.
+			if task.target == 0 then
+				local rebel = cs.rebelSet[MapData.getProvince(map, task.cell)] == true
+				local need = if rebel then Config.Stability.RebelGarrison else Config.Combat.NeutralCityGarrison
+				local percent = attack.percent()
+				if percent ~= lastPercent then
+					if lastPercent >= 0 then
+						blinkUntil = clockNow + cfg.BlinkSec
+					end
+					lastPercent = percent
+				end
+				local p = OrderPreview.compute(OrderPreview.fromClient(cs, 0, percent, need), lang)
+				local tone = if p.tone == "good" then Theme.color("Lime") else Theme.Colors.Alert
+				local blink = math.clamp((blinkUntil - clockNow) / cfg.BlinkSec, 0, 1)
+				forecast.Text = p.text
+				forecast.TextColor3 = Theme.Colors.Text:Lerp(tone, 0.6 + 0.4 * blink)
+				forecastStroke.Color = tone
+				forecast.BackgroundColor3 = Theme.Colors.PanelBg:Lerp(tone, 0.45 * blink)
+				forecast.Position = UDim2.fromOffset(x, y + base / 2 + cfg.ForecastGapPx)
+				forecast.Visible = true
+			else
+				forecast.Visible = false
+			end
 		else
 			ring.Visible = false
+			forecast.Visible = false
 		end
 	end
 

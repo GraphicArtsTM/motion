@@ -418,6 +418,7 @@ local TABLE: { [string]: Entry } = {
 	},
 	["task.setPercent"] = { ru = "Поставить %d%%", en = "Set %d%%" },
 	["task.showOnMap"] = { ru = "📍 Показать на карте", en = "📍 Show on map" }, -- §15ь Л10
+	["task.goto"] = { ru = "📍 К %s", en = "📍 To %s" }, -- §15ь Л11: город назван на кнопке
 	["task.City.enemy"] = {
 		ru = "Город врага — ведите фронт к нему",
 		en = "Enemy city — push your front to it",
@@ -3529,8 +3530,20 @@ local TABLE: { [string]: Entry } = {
 	["order.people.one"] = { ru = "человек", en = "person" },
 	["order.people.few"] = { ru = "человека", en = "people" },
 	["order.people.many"] = { ru = "человек", en = "people" },
-	["order.cityShort"] = { ru = "%s / %s силы · не хватает %s", en = "%s / %s strength · %s short" },
-	["order.cityEnough"] = { ru = "%s / %s силы · хватит", en = "%s / %s strength · enough" },
+	-- §15ь Л11: «Отправишь 150 силы · нужно 300 — не хватает 150»
+	["order.cityShort"] = {
+		ru = "Отправишь %s силы · нужно %s — не хватает %s",
+		en = "Sending %s strength · need %s — %s short",
+	},
+	["order.cityEnough"] = {
+		ru = "Отправишь %s силы · нужно %s — хватит",
+		en = "Sending %s strength · need %s — enough",
+	},
+	["order.march"] = { ru = "Войска идут к %s", en = "Troops march on %s" },
+	["order.failed"] = { ru = "Не хватило: %s / %s силы", en = "Not enough: %s / %s strength" },
+	["order.fix.hire"] = { ru = "Наймите ещё %s силы", en = "Hire %s more strength" },
+	["order.fix.percent"] = { ru = "Пошлите %d%% — хватит", en = "Send %d%% — enough" },
+	["order.fix.again"] = { ru = "Пошлите ещё раз — хватит", en = "Send again — enough" },
 	["target.capital"] = { ru = "⭐ Ваша столица", en = "⭐ Your capital" }, -- §15ь Л8
 	["target.next"] = { ru = "→ Дальше: %s", en = "→ Next: %s" },
 	["target.plan.port"] = { ru = "⚓ Построить порт", en = "⚓ Build a port" },
