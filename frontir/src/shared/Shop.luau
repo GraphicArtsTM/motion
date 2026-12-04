@@ -170,4 +170,28 @@ function Shop.perks(owned: { [string]: boolean }): Perks
 	return p
 end
 
+-- Живой тест 04.12.2026: буст начислен в профиль, но запись не прошла — повтор того же PurchaseId уже не «свежий».
+-- Delivery помнит такие покупки (на сервер): `granted(id, fresh)` — после начисления (свежее — запомнить),
+-- `confirm(id)` — когда запись подтверждена: true — применить буст сейчас (один раз на id).
+export type Delivery = {
+	granted: (purchaseId: string, fresh: boolean) -> (),
+	confirm: (purchaseId: string) -> boolean,
+}
+
+function Shop.delivery(): Delivery
+	local waiting: { [string]: boolean } = {}
+	return {
+		granted = function(purchaseId: string, fresh: boolean)
+			if fresh then
+				waiting[purchaseId] = true
+			end
+		end,
+		confirm = function(purchaseId: string): boolean
+			local was = waiting[purchaseId] == true
+			waiting[purchaseId] = nil
+			return was
+		end,
+	}
+end
+
 return table.freeze(Shop)

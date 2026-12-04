@@ -12,6 +12,8 @@ type Fake = {
 	fail: boolean,
 	yieldOnUpdate: boolean,
 	before: (() -> ())?, -- до transform (другой сервер или игрок успели что-то сделать)
+	tick: (() -> ())?, -- перед каждым запросом (живая чужая сессия обновляет блокировку)
+	failNext: number, -- столько следующих запросов — ошибка DataStore
 	store: ProfileSessions.Store,
 }
 
@@ -32,6 +34,7 @@ local function fake(): Fake
 	f.calls = 0
 	f.fail = false
 	f.yieldOnUpdate = false
+	f.failNext = 0
 	f.store = {
 		update = function(key: string, transform: (old: any) -> any): (boolean, string?)
 			f.calls += 1
@@ -42,6 +45,14 @@ local function fake(): Fake
 			if hook ~= nil then
 				f.before = nil
 				hook()
+			end
+			local tick = f.tick
+			if tick ~= nil then
+				tick()
+			end
+			if f.failNext > 0 then
+				f.failNext -= 1
+				return false, "DataStore error"
 			end
 			if f.fail then
 				return false, "DataStore error"
@@ -137,6 +148,9 @@ T.describe("Сессии профилей: сохранение (правка п
 		function()
 			local f = fake()
 			f.records[KEY] = { data = Profile.new(), lock = { jobId = "B", at = clock } }
+			f.tick = function()
+				f.records[KEY].lock.at = clock -- сервер B жив: блокировка обновляется
+			end
 			local m = manager(f)
 			local s = m.load(1)
 			T.expect(s.saving).toBe(false)
@@ -235,6 +249,9 @@ T.describe(
 			function()
 				local f = fake()
 				f.records[KEY] = { data = Profile.new(), lock = { jobId = "B", at = clock } }
+				f.tick = function()
+					f.records[KEY].lock.at = clock
+				end
 				local m = manager(f)
 				local s = m.load(1)
 				local called = false
@@ -384,9 +401,118 @@ T.describe(
 				T.expect(f.records[KEY].lock.token).toBe(s.token)
 				local g = fake()
 				g.records[KEY] = { data = Profile.new(), lock = { jobId = "B", token = "чужой", at = clock } }
+				g.tick = function()
+					g.records[KEY].lock.at = clock
+				end
 				T.expect(manager(g).load(1).saving).toBe(false)
 				T.expect(g.records[KEY].lock.token).toBe("чужой")
 			end
 		)
 	end
 )
+
+T.describe(
+	"Сессии профилей: сбой записи при выходе (живой тест 04.12.2026)",
+	function()
+		T.it(
+			"снятие блокировки сорвалось — повтор: награда записана, блокировка снята",
+			function()
+				local f = fake()
+				local m = manager(f)
+				local s = m.load(1)
+				f.failNext = 1 -- запись после матча сорвалась
+				s.data.medals = 120
+				T.expect(m.save(1)).toBe(false)
+				f.failNext = 2 -- и первые две попытки при выходе
+				m.release(1)
+				T.expect(f.records[KEY].lock).toBe(nil)
+				T.expect(f.records[KEY].data.medals).toBe(120)
+			end
+		)
+
+		T.it(
+			"не снялась совсем — повтор при автосохранении; тот же сервер — данные переходят в новый вход",
+			function()
+				local f = fake()
+				local m = manager(f)
+				local s = m.load(1)
+				s.data.medals = 50
+				f.failNext = Config.Profile.ReleaseRetries
+				m.release(1)
+				T.expect(f.records[KEY].lock ~= nil).toBe(true)
+				T.expect(f.records[KEY].data.medals).toBe(0)
+				m.autosave()
+				T.expect(f.records[KEY].lock).toBe(nil)
+				T.expect(f.records[KEY].data.medals).toBe(50)
+				-- Вернулся на этот же сервер, пока блокировка висит: новые данные не теряются.
+				local s2 = m.load(1)
+				s2.data.medals = 70
+				f.failNext = Config.Profile.ReleaseRetries
+				m.release(1)
+				local s3 = m.load(1)
+				T.expect(s3.saving).toBe(true)
+				T.expect(s3.data.medals).toBe(70)
+				T.expect(f.records[KEY].data.medals).toBe(70)
+			end
+		)
+
+		T.it(
+			"другой сервер: блокировка не обновляется — забираем за LockStealSec, профиль настоящий",
+			function()
+				local f = fake()
+				local a = manager(f, "A")
+				local s = a.load(1)
+				s.data.medals = 300
+				s.data.xp = 900
+				T.expect(a.save(1)).toBe(true)
+				f.failNext = Config.Profile.ReleaseRetries
+				a.release(1) -- выход сорвался целиком: блокировка A висит
+				local start = clock
+				local b = manager(f, "B").load(1)
+				T.expect(b.saving).toBe(true)
+				T.expect(b.data.medals).toBe(300)
+				T.expect(b.data.xp).toBe(900)
+				T.expect(clock - start <= Config.Profile.LockStealSec + Config.Profile.LockRetrySec).toBe(true)
+				T.expect(f.records[KEY].lock.jobId).toBe("B")
+				-- Старый сервер больше не пишет: его повтор не трогает данные B.
+				b.data.medals = 301
+				a.autosave()
+				T.expect(f.records[KEY].lock.jobId).toBe("B")
+			end
+		)
+	end
+)
+
+T.describe("Буст после повтора чека (живой тест 04.12.2026)", function()
+	T.it(
+		"первая запись сорвалась — повтор применяет буст сразу, один раз",
+		function()
+			local Shop = require("../src/shared/Shop")
+			local f = fake()
+			local m = manager(f)
+			local s = m.load(1)
+			local delivery = Shop.delivery()
+			local applied = 0
+			local function receipt(): ProfileSessions.Grant
+				local r: ProfileSessions.Grant = m.grant(1, function(d: Profile.Data): boolean
+					local fresh = not Profile.hasPurchase(d, "p-mob")
+					local ok = Profile.grantProduct(d, "boost", "Mobilize", "p-mob", clock)
+					delivery.granted("p-mob", fresh and ok)
+					return ok
+				end, false)
+				if r == "granted" and delivery.confirm("p-mob") then
+					applied += 1
+				end
+				return r
+			end
+			f.failNext = 1
+			T.expect(receipt()).toBe("retry")
+			T.expect(applied).toBe(0)
+			T.expect(receipt()).toBe("granted")
+			T.expect(applied).toBe(1) -- в бою — сразу, а не в запас
+			T.expect(s.data.stock.Mobilize).toBe(1)
+			T.expect(receipt()).toBe("granted")
+			T.expect(applied).toBe(1)
+		end
+	)
+end)

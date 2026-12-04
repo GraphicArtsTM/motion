@@ -17,6 +17,10 @@
 	- Игрок вышел, пока профиль грузился, — загрузка сразу снимает взятую блокировку и сессию не создаёт; вернулся до
 	  конца загрузки — ждёт ту же загрузку (и идущее снятие блокировки).
 	- Покупка (`grant`): «куплено» — только после записи в хранилище; профиль только в памяти — товар не начисляем.
+	- Живой тест 04.12.2026: снятие блокировки сорвалось — до ReleaseRetries попыток с растущей паузой; не вышло —
+	  сессия «неснятая» (`unreleased`): пробуем при автосохранении и закрытии, а вернулся на этот же сервер — её данные
+	  (новее хранилища) переходят в новый захват. Чужая блокировка не менялась (`sameLock`) LockStealSec, пока ждём, —
+	  её сессия уже не пишет: забираем (`claim(..., steal)`), а не отдаём пустой профиль только в памяти.
 ]]
 
 local Config = require("./Config")
@@ -71,9 +75,15 @@ function ProfileSessions.isOurs(lock: any, jobId: string, token: string): boolea
 	return type(lock) == "table" and lock.jobId == jobId and lock.token == token
 end
 
+-- Та же блокировка: сервер, токен и время записи не менялись.
+function ProfileSessions.sameLock(a: any, b: any): boolean
+	return type(a) == "table" and type(b) == "table" and a.jobId == b.jobId and a.token == b.token and a.at == b.at
+end
+
 -- Забрать блокировку: новая запись и данные; nil — чужая живая сессия (ничего не пишем). Блокировка этого же
 -- сервера с другим токеном — след прошлой сессии игрока здесь (менеджер держит одну сессию на игрока) — забираем.
-function ProfileSessions.claim(old: any, jobId: string, token: string, now: number): (any, Profile.Data?)
+-- steal — чужая блокировка, которая не менялась LockStealSec (сессия не пишет): если она всё та же — забираем.
+function ProfileSessions.claim(old: any, jobId: string, token: string, now: number, steal: any?): (any, Profile.Data?)
 	local record = if type(old) == "table" then old else {}
 	local lock = record.lock
 	if
@@ -81,6 +91,7 @@ function ProfileSessions.claim(old: any, jobId: string, token: string, now: numb
 		and lock.jobId ~= jobId
 		and type(lock.at) == "number"
 		and now - lock.at < Config.Profile.LockStaleSec
+		and not ProfileSessions.sameLock(lock, steal)
 	then
 		return nil, nil
 	end
@@ -115,6 +126,7 @@ function ProfileSessions.new(deps: Deps): Manager
 	local sessions: { [number]: Session } = {}
 	local pending: { [number]: Pending } = {}
 	local releasing: { [number]: boolean } = {}
+	local unreleased: { [number]: Session } = {} -- снятие блокировки сорвалось: данные новее хранилища
 	local closing = false
 	local tokens = 0
 	local function newToken(): string
@@ -160,27 +172,59 @@ function ProfileSessions.new(deps: Deps): Manager
 		return true
 	end
 
-	-- Одна попытка забрать блокировку: данные или nil и причина ("locked" — чужая живая сессия).
-	local function tryLock(userId: number, token: string): (Profile.Data?, string?)
+	-- Снять блокировку с повторами; не вышло (а блокировка ещё наша) — сессия в `unreleased`.
+	local function releaseOut(session: Session): boolean
+		for attempt = 1, cfg.ReleaseRetries do
+			if writeOut(session, true) then
+				unreleased[session.userId] = nil
+				return true
+			end
+			if not session.saving then
+				unreleased[session.userId] = nil -- блокировку забрали: писать больше нечего
+				return false
+			end
+			if attempt < cfg.ReleaseRetries then
+				deps.wait(cfg.ReleaseRetrySec * attempt)
+			end
+		end
+		unreleased[session.userId] = session
+		say(
+			"[Frontir] блокировка профиля не снята — повторим позже",
+			session.userId
+		)
+		return false
+	end
+
+	-- Одна попытка забрать блокировку: данные или nil и причина ("locked" — чужая живая сессия) и что за блокировка.
+	-- carry — неснятая сессия этого сервера: если блокировка всё ещё её, её данные новее хранилища.
+	local function tryLock(userId: number, token: string, steal: any?, carry: Session?): (Profile.Data?, string?, any)
 		local store = deps.store
 		if store == nil then
-			return nil, "noStore"
+			return nil, "noStore", nil
 		end
 		local data: Profile.Data? = nil
 		local busy = false
+		local seen: any = nil
 		local ok, err = store.update(ProfileSessions.key(userId), function(old: any): any
-			local record, d = ProfileSessions.claim(old, deps.jobId, token, deps.now())
+			local lock = if type(old) == "table" then old.lock else nil
+			seen = if type(lock) == "table" then { jobId = lock.jobId, token = lock.token, at = lock.at } else nil
+			local fromCarry = carry ~= nil and ProfileSessions.isOurs(lock, deps.jobId, carry.token)
+			local record, d = ProfileSessions.claim(old, deps.jobId, token, deps.now(), steal)
 			busy = record == nil
+			if record ~= nil and fromCarry and carry ~= nil then
+				record.data = carry.data
+				d = carry.data
+			end
 			data = d
 			return record
 		end)
 		if not ok then
-			return nil, err or "error"
+			return nil, err or "error", nil
 		end
 		if busy then
-			return nil, "locked"
+			return nil, "locked", seen
 		end
-		return data, nil
+		return data, nil, nil
 	end
 
 	local function waitWhile(cond: () -> boolean)
@@ -222,16 +266,41 @@ function ProfileSessions.new(deps: Deps): Manager
 			pending[userId] = mine
 			local token = newToken() -- свой на каждый захват
 			local data: Profile.Data? = nil
-			for attempt = 1, cfg.LockRetries do
+			local carry = unreleased[userId]
+			local seen: any = nil -- чужая блокировка, какой её увидели впервые
+			local seenAt = 0
+			local steal: any = nil
+			local attempt = 0
+			while true do
+				attempt += 1
 				if mine.cancelled or closing then
 					break
 				end
-				local d, why = tryLock(userId, token)
+				local d, why, lock = tryLock(userId, token, steal, carry)
 				if d ~= nil then
 					data = d
+					if carry ~= nil and unreleased[userId] == carry then
+						unreleased[userId] = nil -- её данные — уже в новом захвате
+						carry.saving = false
+					end
 					break
 				end
-				if why ~= "locked" or attempt == cfg.LockRetries then
+				if why ~= "locked" then
+					break
+				end
+				if steal == nil and ProfileSessions.sameLock(seen, lock) then
+					if deps.now() - seenAt >= cfg.LockStealSec then
+						steal = seen -- не менялась, пока ждали: её сессия не пишет — забрать сразу
+						say(
+							"[Frontir] блокировка профиля не обновлялась — забираем",
+							userId
+						)
+						continue
+					end
+				elseif not ProfileSessions.sameLock(seen, lock) then
+					seen, seenAt, steal = lock, deps.now(), nil
+				end
+				if attempt >= cfg.LockRetries then
 					break
 				end
 				deps.wait(cfg.LockRetrySec)
@@ -254,7 +323,7 @@ function ProfileSessions.new(deps: Deps): Manager
 				releasing[userId] = true
 				pending[userId] = nil
 				mine.done = true
-				writeOut(session, true)
+				releaseOut(session)
 				releasing[userId] = nil
 				return session
 			end
@@ -282,7 +351,7 @@ function ProfileSessions.new(deps: Deps): Manager
 			session.released = true
 			sessions[userId] = nil -- сначала убрать: автосохранение больше не трогает (и не продлевает блокировку)
 			releasing[userId] = true
-			writeOut(session, true)
+			releaseOut(session)
 			releasing[userId] = nil
 		end,
 		grant = function(userId: number, apply: (data: Profile.Data) -> boolean, allowMemory: boolean): Grant
@@ -311,6 +380,16 @@ function ProfileSessions.new(deps: Deps): Manager
 					writeOut(s, false)
 				end
 			end
+			-- Неснятые блокировки — ещё раз (данные новее хранилища).
+			local stuck: { Session } = {}
+			for _, s in unreleased do
+				table.insert(stuck, s)
+			end
+			for _, s in stuck do
+				if unreleased[s.userId] == s and (writeOut(s, true) or not s.saving) then
+					unreleased[s.userId] = nil
+				end
+			end
 		end,
 		closeAll = function()
 			closing = true
@@ -323,6 +402,11 @@ function ProfileSessions.new(deps: Deps): Manager
 			end
 			for _, userId in ids do
 				self.release(userId)
+			end
+			for userId, s in unreleased do
+				if writeOut(s, true) or not s.saving then
+					unreleased[userId] = nil
+				end
 			end
 			-- Незаконченные загрузки снимут свои блокировки сами — подождать их (не дольше CloseWaitSec).
 			local waited = 0

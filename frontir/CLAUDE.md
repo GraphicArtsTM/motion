@@ -417,6 +417,10 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   `saving = false`. Выход во время загрузки — загрузка снимает блокировку сама (`pending`, `releasing`). Покупка —
   `profiles.grant(userId, apply, allowMemory)` в `ShopService` (без записи — `NotProcessedYet`; память — только Studio).
   Тесты — `ProfileSessions.spec` (сопрограммы для гонок; `wait` уступает ход только по флагу теста).
+  Живой тест 04.12.2026: снятие блокировки — `releaseOut` (`ReleaseRetries`, неснятые — `unreleased`, повтор в
+  `autosave` / `closeAll`, тот же сервер — `carry` в `tryLock`); чужая блокировка без изменений `LockStealSec` —
+  `claim(..., steal)` (`sameLock`). В фейке хранилища живая чужая сессия — `f.tick` (иначе её заберут). Буст после
+  повтора чека — `Shop.delivery` (`granted` в `apply`, `confirm` после записи) в `ShopService`.
   Правка по аудиту 2: блокировка `{ jobId, token, at }` — токен (GUID, `deps.newToken`) на каждый захват, `write` /
   `isOurs(lock, jobId, token)`; `load(userId, isHere)` — проверка «игрок здесь» до регистрации сессии; в
   `MatchService` — номер входа `visits[userId]`. В Studio `jobId` — `studio-<GUID>` (пустой `JobId`).

@@ -6,7 +6,8 @@
 	  (profiles.grant, правка по аудиту): профиль не загружен, только в памяти или запись не прошла — NotProcessedYet
 	  (Roblox повторит, в т. ч. на другом сервере); в Studio без DataStore — можно и в памяти (тестовые покупки).
 	  §15ъ: профиль и политику игрока ждём до Shop.ReceiptWaitSec — Roblox повторяет покупки как раз при входе.
-	  Буст — в запас; hooks.onStock пробует сразу применить его в идущем матче.
+	  Буст — в запас; hooks.onStock пробует сразу применить его в идущем матче. Начислили, а запись сорвалась —
+	  повтор чека тоже применяет буст сразу (`Shop.delivery`, живой тест 04.12.2026).
 	- Геймпассы: UserOwnsGamePassAsync при входе (кеш на сессию, при сбое — Shop.PassCheckTries попыток),
 	  PromptGamePassPurchaseFinished — купил сейчас.
 	- Premium: Player.MembershipType.
@@ -48,6 +49,7 @@ function ShopService.start(profiles: ProfileStore.ProfileStore, hooks: Hooks): S
 	local owned: { [Player]: { [string]: boolean } } = {}
 	local restricted: { [Player]: boolean } = {}
 	local passCfg = (Config.Shop.Passes :: any) :: { [string]: { id: number } }
+	local delivery = Shop.delivery()
 
 	-- §15ъ: Roblox повторяет неначисленную покупку при входе игрока — профиль и политика в это время ещё грузятся.
 	-- Ждём их (игрок здесь, не дольше ReceiptWaitSec), а не откладываем покупку до следующего входа.
@@ -82,17 +84,19 @@ function ShopService.start(profiles: ProfileStore.ProfileStore, hooks: Hooks): S
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 		local purchaseId = tostring(info.PurchaseId)
-		local fresh = false
 		-- Начислить и сразу записать: деньги списаны, «куплено» — только когда начисление уже в DataStore.
 		local result = profiles.grant(info.PlayerId, function(data: Profile.Data): boolean
 			data.noPaidRandom = noRandom
-			fresh = not Profile.hasPurchase(data, purchaseId)
-			return Profile.grantProduct(data, kind, key, purchaseId, os.time())
+			local fresh = not Profile.hasPurchase(data, purchaseId)
+			local ok = Profile.grantProduct(data, kind, key, purchaseId, os.time())
+			delivery.granted(purchaseId, fresh and ok)
+			return ok
 		end, RunService:IsStudio())
 		if result ~= "granted" then
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
-		if fresh and kind == "boost" then
+		-- Свежая покупка или повтор после сорвавшейся записи — буст в дело сразу (один раз на PurchaseId).
+		if delivery.confirm(purchaseId) and kind == "boost" then
 			hooks.onStock(player, key)
 		end
 		hooks.onChanged(player)
