@@ -2,6 +2,8 @@
 --[[
 	Camera2D — состояние 2D-камеры на клиенте, плавный зум и рассылка изменений подписчикам
 	(рендер, блики, F3). Вся математика — в Shared.CameraMath (покрыта тестами); здесь только связь с GUI.
+	§15ь Л13: дешёвые подписчики (onMoved — сдвиг слоя карты) и pan(): облёт мобильного хаба каждый кадр зовёт только
+	их, остальных (подписи) — refresh() реже.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,7 +19,9 @@ type CameraState = CameraMath.CameraState
 export type Camera2D = {
 	state: CameraState,
 	onChanged: (fn: (state: CameraState) -> ()) -> (),
+	onMoved: (fn: (state: CameraState) -> ()) -> (), -- §15ь Л13: дешёвый подписчик (и при pan, и при refresh)
 	refresh: () -> (),
+	pan: () -> (), -- §15ь Л13: только дешёвые подписчики (камера сдвинулась, зум тот же)
 	fit: () -> (),
 	-- Плавно приблизить/отдалить к зуму target, держа точку экрана (sx, sy) на месте.
 	zoomTo: (target: number, sx: number, sy: number) -> (),
@@ -36,11 +40,19 @@ function Camera2D.new(mapW: number, mapH: number, viewport: GuiObject): Camera2D
 	end
 	local state = CameraMath.new(mapW, mapH, viewport.AbsoluteSize.X, viewport.AbsoluteSize.Y)
 	local listeners: { (CameraState) -> () } = {}
+	local moved: { (CameraState) -> () } = {}
 
 	local target: number? = nil
 	local anchorX, anchorY = 0, 0
 
+	local function pan()
+		for _, fn in moved do
+			fn(state)
+		end
+	end
+
 	local function refresh()
+		pan()
 		for _, fn in listeners do
 			fn(state)
 		end
@@ -82,7 +94,12 @@ function Camera2D.new(mapW: number, mapH: number, viewport: GuiObject): Camera2D
 			table.insert(listeners, fn)
 			fn(state)
 		end,
+		onMoved = function(fn: (CameraState) -> ())
+			table.insert(moved, fn)
+			fn(state)
+		end,
 		refresh = refresh,
+		pan = pan,
 		fit = fit,
 		zoomTo = function(z: number, sx: number, sy: number)
 			target = CameraMath.clampZoom(state, z)
@@ -98,6 +115,7 @@ function Camera2D.new(mapW: number, mapH: number, viewport: GuiObject): Camera2D
 			sizeConn:Disconnect()
 			stepConn:Disconnect()
 			table.clear(listeners)
+			table.clear(moved)
 		end,
 	}
 end

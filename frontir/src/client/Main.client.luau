@@ -34,6 +34,7 @@ local MapIcons = require(Shared:WaitForChild("MapIcons"))
 local FreeArea = require(Shared:WaitForChild("FreeArea"))
 local AudioCues = require(Shared:WaitForChild("AudioCues"))
 local Config = require(Shared:WaitForChild("Config"))
+local HubLite = require(Shared:WaitForChild("HubLite"))
 local HudFocus = require(Shared:WaitForChild("HudFocus"))
 local Opening = require(Shared:WaitForChild("Opening"))
 local OrderPreview = require(Shared:WaitForChild("OrderPreview"))
@@ -287,10 +288,15 @@ local function runSession(mapId: string, resync: boolean)
 		MapPaint.sparkleMask(map, depth, Config.Render.SparkleMinDepth),
 		camera.state
 	)
-	camera.onChanged(function(state)
+	-- §15ь Л13: сдвиг слоя карты и блики — дешёвый подписчик (облёт мобильного хаба зовёт только его).
+	local sparklesOn = true
+	local hubLite = false -- §15ь Л13: мобильный хаб — фон облегчён (обновляется в кадре)
+	camera.onMoved(function(state)
 		local ox, oy = CameraMath.canvasOffset(state)
 		view.setView(state.zoom, ox, oy)
-		sparklesOnCamera(state)
+		if sparklesOn then
+			sparklesOnCamera(state)
+		end
 	end)
 
 	-- Матч: состояние с сервера, слой территорий, города и подписи, юниты на фронтах, HUD.
@@ -2481,19 +2487,23 @@ local function runSession(mapId: string, resync: boolean)
 			hints.onEvents(events)
 			wars.onEvents(events)
 			pings.onEvents(events)
-			airLayer.onEvents(events) -- вспышки бомб и сбитые самолёты
-			markerLayer.onEvents(events) -- круг ракеты сразу при пуске
-			warFx.onEvents(events) -- баннер войны, искры границы (§15б)
-			battleFx.onEvents(events) -- выбывание, тряска (§15м)
-			strikeFx.onEvents(events) -- удары и разрушения (§15х ч.7)
-			spectacle.onEvents(events) -- гибель кораблей, салют победы (§15х ч.9)
+			if not hubLite then -- §15ь Л13: в мобильном хабе эффектов боя на фоне нет
+				airLayer.onEvents(events) -- вспышки бомб и сбитые самолёты
+				markerLayer.onEvents(events) -- круг ракеты сразу при пуске
+				warFx.onEvents(events) -- баннер войны, искры границы (§15б)
+				battleFx.onEvents(events) -- выбывание, тряска (§15м)
+				strikeFx.onEvents(events) -- удары и разрушения (§15х ч.7)
+				spectacle.onEvents(events) -- гибель кораблей, салют победы (§15х ч.9)
+			end
 			taskCard.onEvents(events) -- §15й Й1: задача выполнена / не успели
 			targetGuide.onEvents(events) -- §15ь Л5: первая цель взята
 			feedback.onEvents(events) -- §15й Й4: «Готово!», монеты
 			defeat.onEvents(events) -- §15й Й5: «Держава пала»
 			worldPanel.onEvents(events) -- баннер события
 			tutorial.onEvents(events) -- шаги обучения (§5.5)
-			railLayer.onEvents(events) -- §15ч Ч2: поезда отправились и доехали
+			if not hubLite then
+				railLayer.onEvents(events) -- §15ч Ч2: поезда отправились и доехали
+			end
 		end,
 		onDev = function(msg: any)
 			if type(msg.fog) == "boolean" then
@@ -2785,6 +2795,7 @@ local function runSession(mapId: string, resync: boolean)
 	local travelToastAt = -1
 	-- §15л ч.5 Хаб: камера сама облетает показательный матч — от войны к войне (нет войн — крупные державы).
 	local tourAt, tourPick, tourLast = 0, 0, os.clock()
+	local labelsAt, labelsZoom = 0, -1 -- §15ь Л13: когда облёт мобильного хаба последний раз двигал подписи
 	local tourX: number?, tourY: number? = nil, nil
 	local function cellXY(cell: number): (number, number)
 		return cell % map.width + 0.5, cell // map.width + 0.5
@@ -2853,6 +2864,48 @@ local function runSession(mapId: string, resync: boolean)
 		local cy = s.y + s.viewH / s.zoom / 2
 		local k = math.min(1, dt * Config.Hub.TourEase)
 		CameraMath.centerOn(s, cx + (tx - cx) * k, cy + (ty - cy) * k)
+		-- §15ь Л13: мобильный хаб — каждый кадр только сдвиг слоя карты; подписи — реже и сразу при смене зума.
+		if hubLite and not HubLite.labelsDue(now, labelsAt, s.zoom, labelsZoom) then
+			camera.pan()
+		else
+			labelsAt, labelsZoom = now, s.zoom
+			camera.refresh()
+		end
+	end
+	-- §15ь Л13: включить лёгкий фон — блики и подписи провинций прочь, уже созданные мелкие эффекты спрятать.
+	local LITE_HIDE = {
+		"CloudShadow",
+		"Unit",
+		"DestroyerRange",
+		"FighterCover",
+		"PlaneShadow",
+		"Marker_",
+		"RatioBadge",
+		"WarBanner",
+		"Night",
+		"RailLines",
+		"Trains",
+		"Waterways",
+	}
+	local function setHubLite(on: boolean)
+		hubLite = on
+		provinceLabels.setHidden(on)
+		if on then
+			if sparklesOn then
+				sparklesOn = false
+				stopSparkles()
+			end
+			for _, child in view.canvas:GetChildren() do
+				if child:IsA("GuiObject") then
+					for _, prefix in LITE_HIDE do
+						if string.sub(child.Name, 1, #prefix) == prefix then
+							child.Visible = false
+							break
+						end
+					end
+				end
+			end
+		end
 		camera.refresh()
 	end
 	local cloudsAt = os.clock()
@@ -2860,6 +2913,10 @@ local function runSession(mapId: string, resync: boolean)
 	local bgMapAt, bgHudAt = 0, 0 -- §15ь: когда под меню последний раз обновлялись карта и панели матча
 	local frameConn = Session.connect(RunService.RenderStepped, function()
 		local now = os.clock()
+		local lite = Config.Hub.PhoneLite and cs.place == "hub" and UiScale.isPhone(hudGui)
+		if lite ~= hubLite then
+			setHubLite(lite)
+		end
 		tour(now)
 		-- Музыка (§13): лобби, игра или финал — раз в полсекунды.
 		if now - musicAt >= 0.5 then
@@ -2902,21 +2959,26 @@ local function runSession(mapId: string, resync: boolean)
 			refreshFog(now)
 		end
 		territory.update(now)
-		clouds.update(math.clamp(now - cloudsAt, 0, 0.25), camera.state)
-		cloudsAt = now
-		frontLayer.update(now, camera.state)
-		shipLayer.update(now, camera.state)
-		airLayer.update(now, camera.state)
-		railLayer.update(now, math.clamp(now - railAt, 0, 0.25), camera.state) -- §15ч Ч2: дороги вдали и поезда
-		buildingLayer.sites(now) -- §15ч Ч5а: леса и полоса готовности строек
-		railAt = now
+		-- §15ь Л13: мобильный хаб — за меню только территории, столицы и названия держав.
+		local liteBg = hubLite and menuOn
+		if not liteBg then
+			clouds.update(math.clamp(now - cloudsAt, 0, 0.25), camera.state)
+			frontLayer.update(now, camera.state)
+			shipLayer.update(now, camera.state)
+			airLayer.update(now, camera.state)
+			railLayer.update(now, math.clamp(now - railAt, 0, 0.25), camera.state) -- §15ч Ч2: дороги вдали и поезда
+			buildingLayer.sites(now) -- §15ч Ч5а: леса и полоса готовности строек
+		end
+		cloudsAt, railAt = now, now
 		if menuOn then
 			-- Под меню: только слои карты (бои, удары, корабли), панели матча — редко.
-			markerLayer.update(now, camera.state)
-			warFx.update(now, camera.state)
-			battleFx.update(now, camera.state)
-			strikeFx.update(now, camera.state)
-			spectacle.update(now, camera.state)
+			if not liteBg then
+				markerLayer.update(now, camera.state)
+				warFx.update(now, camera.state)
+				battleFx.update(now, camera.state)
+				strikeFx.update(now, camera.state)
+				spectacle.update(now, camera.state)
+			end
 			if minimap ~= nil then
 				minimap.update(now, camera.state)
 			end

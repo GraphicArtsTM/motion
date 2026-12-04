@@ -25,6 +25,7 @@ type CameraState = CameraMath.CameraState
 export type ProvinceLabels = {
 	onCamera: (state: CameraState) -> (),
 	refresh: () -> (), -- §15ы: города или здания поменялись — разложить заново
+	setHidden: (on: boolean) -> (), -- §15ь Л13: мобильный хаб — подписей провинций нет
 }
 
 local ProvinceLabels = {}
@@ -40,6 +41,7 @@ function ProvinceLabels.new(
 	local pool: { TextLabel } = {}
 	local used = 0
 	local last: CameraState? = nil
+	local hidden = false
 
 	local function label(k: number): TextLabel
 		local existing: TextLabel? = pool[k]
@@ -69,7 +71,7 @@ function ProvinceLabels.new(
 
 	local function onCamera(state: CameraState)
 		last = state
-		local show = state.zoom >= cfg.ProvinceNameZoom
+		local show = state.zoom >= cfg.ProvinceNameZoom and not hidden
 		local n = 0
 		if show then
 			local layout = LabelLayout.new()
@@ -120,6 +122,14 @@ function ProvinceLabels.new(
 		refresh = function()
 			if last ~= nil then
 				onCamera(last :: CameraState)
+			end
+		end,
+		setHidden = function(on: boolean)
+			if on ~= hidden then
+				hidden = on
+				if last ~= nil then
+					onCamera(last :: CameraState)
+				end
 			end
 		end,
 	}

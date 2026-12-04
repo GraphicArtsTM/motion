@@ -30,6 +30,7 @@ local Commanders = require(Shared:WaitForChild("Commanders"))
 local Config = require(Shared:WaitForChild("Config"))
 local DevTools = require(Shared:WaitForChild("DevTools"))
 local Grid = require(Shared:WaitForChild("Grid"))
+local HubLite = require(Shared:WaitForChild("HubLite"))
 local Intents = require(Shared:WaitForChild("Intents"))
 local Lobbies = require(Shared:WaitForChild("Lobbies"))
 local MapDataModule = require(Shared:WaitForChild("MapData"))
@@ -126,6 +127,7 @@ function MatchService.start(firstMap: MapData, loadMap: (mapId: string) -> MapDa
 	local visits: { [number]: number } = {}
 	local demoRunning = false -- идёт показательный бой ботов (хаб; «как раньше», пока все в меню)
 	local demoSpeed = 1 -- показательный бой идёт быстрее (Hub.DemoSpeed)
+	local demoPlayAt: number? = nil -- §15ь Л13: simTime начала игры показательного матча (разгон до Hub.WarmupSec)
 	local travel: (players: { Player }, placeId: number, options: TeleportOptions?) -> TeleportAsyncResult?
 	local travelToMatch: (player: Player, serverId: string?) -> ()
 	local nationOf: { [Player]: number } = {}
@@ -1880,6 +1882,15 @@ function MatchService.start(firstMap: MapData, loadMap: (mapId: string) -> MapDa
 	end
 
 	local function frame(dt: number)
+		-- §15ь Л13: показательный матч — выбор старта и начало игры быстрее (показ с расширившихся держав).
+		if demoRunning then
+			if m.phase ~= "Play" then
+				demoPlayAt = nil
+			elseif demoPlayAt == nil then
+				demoPlayAt = m.simTime
+			end
+			demoSpeed = HubLite.demoSpeed(m.phase, if demoPlayAt ~= nil then m.simTime - demoPlayAt else 0)
+		end
 		-- «Против ботов» (§5.1): на паузе симуляция стоит, ×2 — вдвое больше шагов за кадр.
 		local paused = m.paused and m.phase == "Play"
 		local soloSpeed = if m.fast then Config.Modes.SoloFastSpeed else 1

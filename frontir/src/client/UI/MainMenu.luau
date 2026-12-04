@@ -565,6 +565,12 @@ function MainMenu.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, mapNa
 		center.AnchorPoint = if p then Vector2.new(0, 0.5) else Vector2.new(0.5, 0)
 		center.Position = if p then UDim2.new(0, phoneCfg.Edge, 0.5, 0) else UDim2.new(0.5, 0, 0, 16)
 	end
+	-- §15ь Л13: масштаб меняется только заметно — иначе округление AbsoluteSize до пикселя будило fit по кругу.
+	local function setScale(scale: UIScale, k: number)
+		if math.abs(scale.Scale - k) > 0.005 then
+			scale.Scale = k
+		end
+	end
 	local function fitPhone(s: Vector2, f: number)
 		left.Visible = false
 		right.Visible = false
@@ -577,7 +583,7 @@ function MainMenu.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, mapNa
 		-- Справа: логотип и плитки — по высоте экрана.
 		local sideH = UiScale.units(phoneSide.AbsoluteSize.Y) / math.max(0.01, sideScale.Scale)
 		if sideH > 0 then
-			sideScale.Scale = math.clamp((s.Y - 2 * e) / sideH, 0.6, 1)
+			setScale(sideScale, math.clamp((s.Y - 2 * e) / sideH, 0.6, 1))
 		end
 		local sideW = UiScale.units(phoneSide.AbsoluteSize.X)
 		-- Слева: карточка — в оставшуюся ширину (уже, а не мельче: масштаб не ниже WindowMinScale); список матчей —
@@ -597,7 +603,7 @@ function MainMenu.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, mapNa
 			matchScroll.Size = UDim2.new(1, 0, 0, want)
 		end
 		local total = other + want
-		centerScale.Scale = math.clamp(math.min(k, (s.Y - 2 * e) / math.max(1, total)), 0.5, 1)
+		setScale(centerScale, math.clamp(math.min(k, (s.Y - 2 * e) / math.max(1, total)), 0.5, 1))
 	end
 	local function fit()
 		local s = UiScale.size(gui)
@@ -618,16 +624,33 @@ function MainMenu.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, mapNa
 		local natural = center.AbsoluteSize.Y / f / math.max(0.01, centerScale.Scale)
 		local room = s.Y - 16 - (TILE * tilesScale.Scale + 16 + 12)
 		if natural > 0 then
-			centerScale.Scale = math.clamp(math.min(room / natural, (s.X - 2 * EDGE) / CENTER_W), 0.5, 1)
+			setScale(centerScale, math.clamp(math.min(room / natural, (s.X - 2 * EDGE) / CENTER_W), 0.5, 1))
 		end
 	end
 	UiScale.onResize(gui, fit)
-	Session.connect(center:GetPropertyChangedSignal("AbsoluteSize"), function()
-		task.defer(fit)
-	end)
-	Session.connect(phoneSide:GetPropertyChangedSignal("AbsoluteSize"), function()
-		task.defer(fit)
-	end)
+	-- §15ь Л13: смена размера карточек — один fit на кадр и только при сдвиге больше 1 px (fit сам меняет масштаб и
+	-- высоту — без порога это была петля пересчётов: кнопки и прокрутка на телефоне тормозили).
+	local fitPending = false
+	local seen: { [GuiObject]: Vector2 } = {}
+	local function watch(g: GuiObject)
+		seen[g] = g.AbsoluteSize
+		Session.connect(g:GetPropertyChangedSignal("AbsoluteSize"), function()
+			local was = seen[g] or Vector2.zero
+			local now = g.AbsoluteSize
+			if fitPending or (math.abs(now.X - was.X) <= 1 and math.abs(now.Y - was.Y) <= 1) then
+				return
+			end
+			fitPending = true
+			task.defer(function()
+				fitPending = false
+				fit()
+				seen[center] = center.AbsoluteSize
+				seen[phoneSide] = phoneSide.AbsoluteSize
+			end)
+		end)
+	end
+	watch(center)
+	watch(phoneSide)
 	UiScale.onTopbar(fit)
 	fit()
 
