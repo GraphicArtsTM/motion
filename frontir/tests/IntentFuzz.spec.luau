@@ -62,6 +62,7 @@ local KINDS = {
 	"rebel",
 	"taskSkip",
 	"endSolo",
+	"pickDone",
 	"transfer",
 	"embargo",
 	"vote",

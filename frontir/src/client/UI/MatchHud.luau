@@ -188,6 +188,18 @@ function MatchHud.new(
 	local bannerText = richLabel(banner, 18)
 	bannerText.TextXAlignment = Enum.TextXAlignment.Center
 	bannerText.LayoutOrder = 1
+	-- §15ь Л6: «НАЧАТЬ» — все люди выбрали столицу: не ждать конца выбора.
+	local pickStart = MenuKit.button(banner, Strings.get("hud.pickStart", lang), "primary", 40, 2)
+	pickStart.Name = "PickStart"
+	pickStart.Size = UDim2.fromOffset(180, 40)
+	pickStart.Visible = false
+	local pickSent = false
+	Session.connect(pickStart.Activated, function()
+		if not pickSent then
+			pickSent = true
+			send("pickDone", {})
+		end
+	end)
 	-- §15л ч.5 Верх матча как в похожих играх: одна панель — слева «Время матча», справа «Контроль суши» (полоса до
 	-- цели победы, белая черта — ваша доля, подпись «Вы N%» и лидер). Остальное (режим, потоп, пауза) — строками ниже.
 	local top = Instance.new("Frame")
@@ -721,6 +733,12 @@ function MatchHud.new(
 	local function update(now: number)
 		resources.update(now) -- «бегущие» числа (§15д ч.5)
 		local text: string
+		if cs.phase ~= "Pick" then
+			pickSent = false
+			if pickStart.Visible then
+				pickStart.Visible = false
+			end
+		end
 		if cs.phase == "Waiting" then
 			text = Strings.get("hud.waiting", lang)
 		elseif cs.phase == "Pick" then
@@ -737,6 +755,10 @@ function MatchHud.new(
 			end
 			local me = if cs.myNation ~= nil then cs.nations[cs.myNation] else nil
 			local hint = if me ~= nil and me.capital ~= nil then "hud.pick.done" else "hud.pick.hint"
+			local canStart = humans > 0 and placed == humans and me ~= nil and me.capital ~= nil
+			if pickStart.Visible ~= canStart then
+				pickStart.Visible = canStart
+			end
 			text = string.format('<font size="22"><b>%s</b></font>', Strings.get("hud.pickTitle", lang))
 				.. string.format('\n<font color="%s" size="15">%s</font>', sky, Strings.get(hint, lang))
 				.. string.format(

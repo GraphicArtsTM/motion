@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CityForce = require(Shared:WaitForChild("CityForce"))
 local CameraMath = require(Shared:WaitForChild("CameraMath"))
 local ClientState = require(Shared:WaitForChild("ClientState"))
 local Config = require(Shared:WaitForChild("Config"))
@@ -36,6 +37,9 @@ export type TaskCard = {
 local ICONS: { [string]: string } = { City = "City", Land = "land", Build = "build", Front = "army" }
 local KEYS: { [string]: string } = { Barracks = "2", Factory = "3", Housing = "4" }
 
+-- §15ь Л6: доля атаки (ползунок полосы) — прочитать и поставить.
+export type AttackShare = { percent: () -> number, setPercent: (p: number) -> () }
+
 local TaskCard = {}
 
 function TaskCard.new(
@@ -46,7 +50,8 @@ function TaskCard.new(
 	provinces: Provinces.ProvinceSet,
 	lang: Strings.Lang,
 	send: (kind: string, payload: any) -> (),
-	focus: (cell: number) -> ()
+	focus: (cell: number) -> (),
+	attack: AttackShare
 ): TaskCard
 	local cfg = Config.Render.Task
 	local function t(key: string): string
@@ -143,6 +148,33 @@ function TaskCard.new(
 	local hint = MenuKit.wrapLabel(body, "", 12, Theme.Colors.Muted, 3)
 	hint.Name = "Hint"
 
+	-- §15ь Л6, ряд 4: хватит ли силы на ничейный город («Отправишь 150 из 300 нужной силы»).
+	local force = MenuKit.wrapLabel(body, "", 13, Theme.Colors.Text, 4)
+	force.Name = "Force"
+	force.RichText = true
+	force.Visible = false
+	-- Ряд 5: «Поставить 50%» и «📍 К <город>» (кнопки — над невидимой кнопкой «к цели» во всю карточку).
+	local actions = Instance.new("Frame")
+	actions.Name = "Actions"
+	actions.BackgroundTransparency = 1
+	actions.Size = UDim2.new(1, 0, 0, 30)
+	actions.LayoutOrder = 5
+	actions.Visible = false
+	actions.Parent = body
+	MenuKit.list(actions, 6, true)
+	local suggestBtn = MenuKit.button(actions, "", "primary", 30, 1)
+	suggestBtn.Name = "SetPercent"
+	suggestBtn.Size = UDim2.new(0.5, -3, 0, 30)
+	suggestBtn.TextSize = 13
+	suggestBtn.ZIndex = 3
+	local gotoBtn = MenuKit.button(actions, "", "normal", 30, 2)
+	gotoBtn.Name = "GoTo"
+	gotoBtn.Size = UDim2.new(0.5, -3, 0, 30)
+	gotoBtn.TextSize = 13
+	gotoBtn.TextTruncate = Enum.TextTruncate.AtEnd
+	gotoBtn.ZIndex = 3
+	local suggested: number? = nil
+
 	-- Нажатие на карточку — камера к цели (кнопка под «×»).
 	local hit = Instance.new("TextButton")
 	hit.Name = "Focus"
@@ -217,6 +249,91 @@ function TaskCard.new(
 			focus(c)
 		end
 	end)
+	Session.connect(gotoBtn.Activated, function()
+		local c = target()
+		if c ~= nil then
+			focus(c)
+		end
+	end)
+	Session.connect(suggestBtn.Activated, function()
+		local p = suggested
+		if p ~= nil then
+			attack.setPercent(p)
+		end
+	end)
+
+	-- §15ь Л6: сила атаки на ничью землю — дома × доля + уже идущая атака на ничью землю.
+	local function cityPlan(cell: number): CityForce.Plan
+		local home = 0
+		local forces = cs.myForces
+		if forces ~= nil then
+			for _, kf in forces.kinds do
+				home += kf.home
+			end
+		end
+		local onFront = 0
+		local stats = cs.stats
+		if stats ~= nil then
+			for _, a in stats.attacks do
+				if a.attacker == cs.myNation and a.target == 0 then
+					onFront += math.max(0, a.power)
+				end
+			end
+		end
+		local rebel = cs.rebelSet[MapData.getProvince(map, cell)] == true
+		local need = if rebel then Config.Stability.RebelGarrison else Config.Combat.NeutralCityGarrison
+		return CityForce.plan(home, onFront, attack.percent(), need, Config.Render.CommandBar.Percents)
+	end
+
+	-- Строка силы и кнопки под задачей.
+	local function fillActions(task: ClientState.TaskInfo)
+		local showForce = task.kind == "City" and task.target == 0
+		suggested = nil
+		if showForce then
+			local plan = cityPlan(task.cell)
+			local line = string.format(
+				t("task.City.force"),
+				Strings.formatInt(math.floor(plan.send + 0.5)),
+				Strings.formatInt(plan.need)
+			)
+			if plan.enough then
+				force.Text = string.format(
+					'<font color="#%s">%s · %s</font>',
+					Theme.color("Lime"):ToHex(),
+					line,
+					t("task.City.enough")
+				)
+			elseif plan.missing > 0 then
+				force.Text = string.format(
+					'<font color="#%s">%s · %s</font>',
+					Theme.Colors.Alert:ToHex(),
+					line,
+					string.format(t("task.City.missing"), Strings.formatInt(math.ceil(plan.missing)))
+				)
+			else
+				force.Text = string.format('<font color="#%s">%s</font>', Theme.Colors.Alert:ToHex(), line)
+				suggested = plan.suggest
+			end
+		end
+		force.Visible = showForce
+		local p = suggested
+		suggestBtn.Visible = p ~= nil
+		if p ~= nil then
+			suggestBtn.Text = string.format(t("task.setPercent"), math.round(p * 100))
+		end
+		local gotoText: string? = nil
+		if task.kind == "City" then
+			gotoText = string.format(t("task.goto"), cityName(task.cell))
+		elseif task.kind == "Front" then
+			gotoText = t("task.gotoFront")
+		end
+		gotoBtn.Visible = gotoText ~= nil
+		if gotoText ~= nil then
+			gotoBtn.Text = gotoText
+			gotoBtn.Size = if p ~= nil then UDim2.new(0.5, -3, 0, 30) else UDim2.new(1, 0, 0, 30)
+		end
+		actions.Visible = gotoText ~= nil or p ~= nil
+	end
 
 	local function setIcon(kind: string)
 		for _, child in iconHost:GetChildren() do
@@ -281,6 +398,8 @@ function TaskCard.new(
 		end
 		skip.Visible = not flashing
 		if flashing then
+			force.Visible = false
+			actions.Visible = false
 			text.Text = flashText
 			text.TextColor3 = if flashGood then Theme.Colors.Gold else Theme.Colors.Muted
 			reward.Text = ""
@@ -315,6 +434,7 @@ function TaskCard.new(
 			setIcon(task.kind)
 		end
 		fill(task, msg, now)
+		fillActions(task)
 		-- Кольцо вокруг города-цели: «дышит», не меньше RingMinPx на экране.
 		if task.kind == "City" then
 			local zoom = state.zoom

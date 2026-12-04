@@ -56,6 +56,30 @@ local TABLE: { [string]: Entry } = {
 		ru = "Соседей рядом: %d · тесно, трудное начало",
 		en = "Neighbours nearby: %d · crowded, tough start",
 	},
+	-- §15ь Л6: честная подсказка выбора столицы и ориентиры точки
+	["tip.pickNear"] = {
+		ru = "Рядом выбранных столиц: %d (выбрали %d из %d держав)",
+		en = "Chosen capitals nearby: %d (%d of %d nations placed)",
+	},
+	["tip.pickPending"] = {
+		ru = "Ещё %d встанут после выбора — как можно дальше от выбранных",
+		en = "%d more get placed after the pick — as far as possible from chosen ones",
+	},
+	["tip.pickCity"] = { ru = "Ближайший город: %s · %d кл.", en = "Nearest city: %s · %d cells" },
+	["tip.pickSea"] = {
+		ru = "Выход к морю: %d кл. — порт и флот",
+		en = "Sea access: %d cells — port and fleet",
+	},
+	["tip.pickNoSea"] = {
+		ru = "Моря рядом нет — порт и флот отсюда далеко",
+		en = "No sea nearby — port and fleet are far from here",
+	},
+	["tip.pickRoom.wide"] = { ru = "Суши вокруг много: %d%%", en = "Plenty of land around: %d%%" },
+	["tip.pickRoom.mid"] = { ru = "Суши вокруг: %d%%", en = "Land around: %d%%" },
+	["tip.pickRoom.tight"] = {
+		ru = "Суши вокруг мало: %d%% — расти будет тесно",
+		en = "Little land around: %d%% — growth will be cramped",
+	},
 	["tip.pickHere"] = {
 		ru = "Нажмите — здесь будет ваша столица",
 		en = "Click to place your capital here",
@@ -215,6 +239,7 @@ local TABLE: { [string]: Entry } = {
 	},
 	["hud.pickTitle"] = { ru = "ВЫБЕРИТЕ МЕСТО СТАРТА", en = "CHOOSE YOUR STARTING LOCATION" },
 	["hud.pickCount"] = { ru = "Выбрали: %d из %d  ·  %d с", en = "Placed: %d of %d  ·  %d s" },
+	["hud.pickStart"] = { ru = "НАЧАТЬ", en = "START" }, -- §15ь Л6: все люди выбрали столицу
 	["hud.pick.done"] = {
 		ru = "Точка выбрана — можно перевыбрать",
 		en = "Start chosen — you can change it",
@@ -378,9 +403,22 @@ local TABLE: { [string]: Entry } = {
 	["task.title"] = { ru = "ЗАДАЧА", en = "TASK" },
 	["task.City"] = { ru = "Возьмите город %s", en = "Take the city of %s" },
 	["task.City.hint"] = {
-		ru = "Нужны войска: наймите пехоту (клавиша Z) и нажмите на город",
-		en = "Needs troops: hire infantry (key Z), then tap the city",
+		ru = "Город берут только войска: наймите пехоту (клавиша Z), поставьте долю атаки и нажмите на город",
+		en = "Only troops take cities: hire infantry (key Z), set the attack share, then tap the city",
 	},
+	-- §15ь Л6: сила на ничейный город и кнопки карточки задачи
+	["task.City.force"] = {
+		ru = "Отправишь %s из %s нужной силы",
+		en = "You'll send %s of the %s strength needed",
+	},
+	["task.City.enough"] = { ru = "хватит ✔", en = "enough ✔" },
+	["task.City.missing"] = {
+		ru = "не хватает %s — наймите войска",
+		en = "%s short — hire troops",
+	},
+	["task.setPercent"] = { ru = "Поставить %d%%", en = "Set %d%%" },
+	["task.goto"] = { ru = "📍 К %s", en = "📍 To %s" },
+	["task.gotoFront"] = { ru = "📍 К фронту", en = "📍 To the front" },
 	["task.City.enemy"] = {
 		ru = "Город врага — ведите фронт к нему",
 		en = "Enemy city — push your front to it",

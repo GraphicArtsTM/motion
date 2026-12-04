@@ -458,7 +458,7 @@ local function runSession(mapId: string, resync: boolean)
 	-- §15й Й1: задача матча — карточка сверху по центру и кольцо цели на карте.
 	local taskCard = TaskCard.new(hudGui, view.canvas, cs, map, provinces, lang, send, function(cell: number)
 		toFront(cell % map.width + 0.5, cell // map.width + 0.5)
-	end)
+	end, { percent = hud.percent, setPercent = hud.setPercent }) -- §15ь Л6: «Отправишь X из Y», «Поставить N%»
 	-- §15ь Л5: первая цель — кольцо у ближайшего ничьего города, новичку — пульс кнопки атаки.
 	local targetGuide = TargetGuide.new(hudGui, view.canvas, cs, map, provinces, lang)
 	-- §15ф Ф2: панель «АТАКИ» справа (свои и на вас) и фишки своих атак над полосой.

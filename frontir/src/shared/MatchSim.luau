@@ -1660,6 +1660,20 @@ function MatchSim.buildSpot(m: Match, id: number, kind: Types.BuildingKind, cell
 	return best
 end
 
+-- §15ь Л6: все люди в матче выбрали столицу (есть хотя бы один человек).
+function MatchSim.allHumansPicked(m: Match): boolean
+	local humans = 0
+	for _, n in m.nations do
+		if not n.isBot then
+			humans += 1
+			if n.capital == nil then
+				return false
+			end
+		end
+	end
+	return humans > 0
+end
+
 -- Применяет намерение державы. Возвращает успех и код ошибки (для клиента и логов).
 function MatchSim.applyIntent(m: Match, nationId: number, intent: Types.Intent): (boolean, string?)
 	local n = m.nations[nationId]
@@ -1738,6 +1752,15 @@ function MatchSim.applyIntent(m: Match, nationId: number, intent: Types.Intent):
 		end
 		Commanders.choose(m.commanders, nationId, intent.commander)
 		m.infoDirty = true
+		return true, nil
+	end
+
+	if intent.kind == "pickDone" then
+		-- §15ь Л6: «НАЧАТЬ» — выбор кончается сразу, если каждая держава-человек выбрала столицу.
+		if m.phase ~= "Pick" or not MatchSim.allHumansPicked(m) then
+			return false, "notNow"
+		end
+		m.phaseLeft = 0
 		return true, nil
 	end
 
@@ -3134,7 +3157,7 @@ local function neutralCityTaker(m: Match, a: Attack): ((cell: number) -> boolean
 	return function(cell: number): boolean
 		local rebel = Stability.isRebel(m.stability, MapData.getProvince(m.map, cell))
 		local garrison = if rebel then Config.Stability.RebelGarrison else Config.Combat.NeutralCityGarrison
-		if Forces.total(a.forces) < garrison then
+		if Forces.total(a.forces) < garrison - 1e-3 then -- §15ь Л6: допуск на дробные доли (CityForce)
 			return false
 		end
 		Forces.applyDamage(a.forces, garrison)

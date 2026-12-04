@@ -20,6 +20,7 @@ local Naval = require(Shared:WaitForChild("Naval"))
 local Passage = require(Shared:WaitForChild("Passage"))
 local Buildings = require(Shared:WaitForChild("Buildings"))
 local Provinces = require(Shared:WaitForChild("Provinces"))
+local PickInfo = require(Shared:WaitForChild("PickInfo"))
 local StrikeForecast = require(Shared:WaitForChild("StrikeForecast"))
 local Strings = require(Shared:WaitForChild("Strings"))
 local Types = require(Shared:WaitForChild("Types"))
@@ -544,6 +545,53 @@ function MapTooltip.new(
 		)
 	end
 
+	-- §15ь Л6: ориентиры точки старта — кеш на клетку (подсказка пересчитывается на каждое движение мыши).
+	local pickCell, pickChosen = -1, -1
+	local pickCached: PickInfo.Info? = nil
+	local function pickInfo(cell: number): PickInfo.Info
+		local chosen = 0
+		local capitals: { number } = {}
+		for id, n in cs.nations do
+			if n.capital ~= nil then
+				chosen += 1
+				if id ~= cs.myNation then
+					table.insert(capitals, n.capital)
+				end
+			end
+		end
+		local cached = pickCached
+		if cached ~= nil and cell == pickCell and chosen == pickChosen then
+			return cached
+		end
+		if sea == nil then
+			sea = Naval.buildSea(map, provinces)
+		end
+		local seaMap = sea :: Naval.SeaMap
+		local k = cs.width / Config.UnitsReferenceMapWidth
+		local info = PickInfo.describe({
+			width = cs.width,
+			height = cs.height,
+			cell = cell,
+			capitals = capitals,
+			chosen = chosen,
+			total = math.max(cs.targetNations, chosen),
+			cities = cs.cities,
+			isLand = function(i: number): boolean
+				return Config.Terrain[MapDataModule.getTerrain(map, i)].borderPassable
+			end,
+			isSea = function(i: number): boolean
+				return Naval.seaAt(seaMap, i) ~= 0
+			end,
+			radius = Config.Start.NeighbourCells * k,
+			seaCells = Config.Start.SeaCells * k,
+			calmMax = Config.Start.CalmNeighbours,
+			roomWide = Config.Start.RoomWide,
+			roomTight = Config.Start.RoomTight,
+		})
+		pickCell, pickChosen, pickCached = cell, chosen, info
+		return info
+	end
+
 	local function describe(cell: number, percent: number): string
 		local t = MapDataModule.getTerrain(map, cell)
 		local terrain = Strings.get("terrain." .. (terrainNames[t] or "?"), lang)
@@ -555,29 +603,50 @@ function MapTooltip.new(
 		if where ~= "" then
 			head ..= string.format(' <font color="%s">· %s</font>', muted, where)
 		end
-		-- §15ф Ф1: выбор старта — соседей рядом (чужие столицы в радиусе) и какое начало.
+		-- §15ь Л6: выбор старта — честно (сколько выбрано и сколько встанет после) и ориентиры точки.
 		if cs.phase == "Pick" and Config.Terrain[t].borderPassable then
 			if owner ~= 0 then
 				return head .. string.format('\n<font color="%s">%s</font>', muted, Strings.get("tip.pickTaken", lang))
 			end
-			local w = cs.width
-			local r = Config.Start.NeighbourCells * w / Config.UnitsReferenceMapWidth
-			local cx, cy = cell % w, cell // w
-			local near = 0
-			for id, n in cs.nations do
-				local cap = n.capital
-				if cap ~= nil and id ~= cs.myNation and (cap % w - cx) ^ 2 + (cap // w - cy) ^ 2 <= r * r then
-					near += 1
-				end
+			local info = pickInfo(cell)
+			local lines: { string } = {}
+			local function line(color: string, text: string)
+				table.insert(lines, string.format('<font color="%s">%s</font>', color, text))
 			end
-			local calm = near <= Config.Start.CalmNeighbours
-			return head
-				.. string.format(
-					'\n<font color="%s">%s</font>',
+			if info.verdict ~= nil then
+				local calm = info.verdict == "calm"
+				line(
 					if calm then hex(Theme.color("Lime")) else hex(Theme.color("Orange")),
-					string.format(Strings.get(if calm then "tip.pickCalm" else "tip.pickCrowded", lang), near)
+					string.format(Strings.get(if calm then "tip.pickCalm" else "tip.pickCrowded", lang), info.near)
 				)
-				.. string.format('\n<font color="%s">%s</font>', gold, Strings.get("tip.pickHere", lang))
+			else
+				line(sky, string.format(Strings.get("tip.pickNear", lang), info.near, info.chosen, info.total))
+				line(hex(Theme.color("Orange")), string.format(Strings.get("tip.pickPending", lang), info.pending))
+			end
+			local city = info.city
+			if city ~= nil then
+				local name = Provinces.cityName(provinces, map, city)
+				line(
+					muted,
+					string.format(
+						Strings.get("tip.pickCity", lang),
+						if lang == "en" then name.en else name.ru,
+						math.floor(info.cityDist + 0.5)
+					)
+				)
+			end
+			local seaAt = info.sea
+			if seaAt ~= nil then
+				line(muted, string.format(Strings.get("tip.pickSea", lang), math.floor(seaAt + 0.5)))
+			else
+				line(muted, Strings.get("tip.pickNoSea", lang))
+			end
+			line(
+				if info.room == "tight" then hex(Theme.color("Orange")) else muted,
+				string.format(Strings.get("tip.pickRoom." .. info.room, lang), math.floor(info.land * 100 + 0.5))
+			)
+			line(gold, Strings.get("tip.pickHere", lang))
+			return head .. "\n" .. table.concat(lines, "\n")
 		end
 		-- §15х: целимся ракетой, бомбой или налётом — вместо «что сделает клик» прогноз удара.
 		local strike = if cs.phase == "Play" then strikeLine(cell) else nil

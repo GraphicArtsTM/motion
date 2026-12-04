@@ -238,6 +238,7 @@ export type Intent =
 	| DistrustIntent
 	| TaskSkipIntent
 	| EndSoloIntent
+	| PickDoneIntent
 	| RebelIntent
 	| TransferIntent
 	| EmbargoIntent
@@ -332,6 +333,7 @@ export type BreakIntent = { kind: "breakTreaty", target: NationId }
 export type DistrustIntent = { kind: "distrust", target: NationId } -- §15у: снять полное доверие
 export type TaskSkipIntent = { kind: "taskSkip" } -- §15й Й1: пропустить задачу матча
 export type EndSoloIntent = { kind: "endSolo" } -- §15й Й5: «Новый матч» после выбывания (один человек в матче)
+export type PickDoneIntent = { kind: "pickDone" } -- §15ь Л6: «НАЧАТЬ» — все люди выбрали столицу
 export type RebelIntent = { kind: "rebel" }
 -- Флот (§6.12, этап 7б-1).
 export type ShipKind = "Transport" | "Destroyer"

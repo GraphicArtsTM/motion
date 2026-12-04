@@ -493,6 +493,12 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   → `firstTarget` в info (`cs.firstTarget`) → `UI/TargetGuide` (кольцо и подпись на canvas, новичку — рамка
   `TargetFocus` у `CommandBar.Attack` до первой атаки). Карта не создалась — `MapRenderer.fallback` (пустой холст,
   интерфейс строится) + плашка `FrontirMapError` с «ПОВТОРИТЬ» (`teardown` → `runSession(mapId, true)`).
+- §15ь Л6: задача «Взять город» — чистый `CityForce.plan(дома, в атаке, доля, гарнизон, кнопки долей)` → строка
+  `Force` и кнопки `SetPercent` / `GoTo` в `UI/TaskCard` (доля — `TaskCard.new(..., { percent, setPercent })` из
+  `hud`); сервер берёт город с допуском 0.001 (`neutralCityTaker`). Выбор столицы — чистый `PickInfo.describe`
+  (соседи только среди выбранных, `pending`, оценка — лишь когда все места известны, город, море `Start.SeaCells`,
+  суша `RoomWide / RoomTight`) → `MapTooltip.pickInfo` (кеш на клетку); «НАЧАТЬ» — кнопка `PickStart` в баннере
+  `MatchHud` → намерение `pickDone` (`MatchSim.allHumansPicked`).
 
 ## Звук и музыка (этап 10б)
 - Файлы звуков генерирует `tools/sfx_gen` (`tools/lib/Synth`, `tools/lib/SoundBank`) в `assets/audio`; в игру —
