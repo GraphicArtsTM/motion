@@ -1623,7 +1623,13 @@ local function runSession(mapId: string, resync: boolean)
 		at("BuildingInfoPanel", Vector2.new(0.5, 1), UDim.new(0.5, 0), 0)
 		at("AirPanel", Vector2.new(0.5, 1), UDim.new(0.5, 0), 0)
 		at("NavalPanel", Vector2.new(0.5, 1), UDim.new(0.5, 0), 0)
-		at("DeclareWar", Vector2.new(0.5, 1), UDim.new(0.5, 0), 0)
+		-- §15ь Л10: карточка державы — сбоку слева, карта в центре открыта.
+		local nationCard = hudGui:FindFirstChild("DeclareWar")
+		if nationCard ~= nil and nationCard:IsA("GuiObject") then
+			local nc = Config.Render.NationCard
+			nationCard.AnchorPoint = Vector2.new(0, 0.5)
+			nationCard.Position = UDim2.new(0, nc.SideLeftPx, nc.SideY, 0)
+		end
 		local mapH = if minimap ~= nil then minimap.height else 0
 		local mapFrame = hudGui:FindFirstChild("Minimap")
 		local mapW = if mapFrame ~= nil and mapFrame:IsA("GuiObject")
@@ -1800,13 +1806,13 @@ local function runSession(mapId: string, resync: boolean)
 	stackGated(column("TopCenter", 0.5, UDim.new(0.5, 0), Enum.HorizontalAlignment.Center), {
 		"Alarm", -- §15ш Ш2: тревога — первой
 		"PhaseBanner",
+		"TaskCard", -- §15й Й1 задача матча; §15ь Л10: одна активная цель — сразу под таймером
 		"FinaleStrip", -- §15й Й3
 		"SpectateChip", -- §15й Й5
 		"Solo", -- §15ц Ц3: плашка «ПАУЗА · P — продолжить» (пауза и ×2 — в меню игры)
 		"Siren",
 		"PeaceOffer", -- §15ъ: предложение мира — строкой в столбике (было окно с картинками)
 		"DiplomacyOffer", -- §15ъ: пакт, союз, требование — тоже здесь (было справа)
-		"TaskCard", -- §15й Й1: задача матча
 		"ThreatLegend", -- §15х ч.4б
 		"LogisticsLegend", -- §15ч Ч5б
 		"DoomBar",
@@ -1923,6 +1929,7 @@ local function runSession(mapId: string, resync: boolean)
 			hold = focusHold,
 			clean = now < focusCleanUntil,
 			opening = openingOn, -- §15ь Л8: на старте сверху — только задача
+			phone = UiScale.isPhone(hudGui), -- §15ь Л10: на телефоне цель — в очереди (места на одну карточку)
 		})
 		focusWaiting = waiting
 		for name, g in focusGates do
@@ -2876,6 +2883,7 @@ local function runSession(mapId: string, resync: boolean)
 		targetGuide.update(now, camera.state, openingOn)
 		finalePanel.update(now)
 		nationWin.update(now)
+		highlight.setFocus(nationWin.target()) -- §15ь Л10: держава открытой карточки — контур на карте
 		feedback.update(now, camera.state)
 		defeat.update(now)
 		spectate.update(now, camera.state, camera.refresh)

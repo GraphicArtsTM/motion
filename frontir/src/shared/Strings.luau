@@ -417,8 +417,7 @@ local TABLE: { [string]: Entry } = {
 		en = "%s short — hire troops",
 	},
 	["task.setPercent"] = { ru = "Поставить %d%%", en = "Set %d%%" },
-	["task.goto"] = { ru = "📍 К %s", en = "📍 To %s" },
-	["task.gotoFront"] = { ru = "📍 К фронту", en = "📍 To the front" },
+	["task.showOnMap"] = { ru = "📍 Показать на карте", en = "📍 Show on map" }, -- §15ь Л10
 	["task.City.enemy"] = {
 		ru = "Город врага — ведите фронт к нему",
 		en = "Enemy city — push your front to it",
@@ -1623,13 +1622,10 @@ local TABLE: { [string]: Entry } = {
 	},
 	["attacks.more"] = { ru = "ещё %d", en = "%d more" },
 	["hud.timeOf"] = { ru = "из %d:%02d", en = "of %d:%02d" },
-	["hud.controlTitle"] = { ru = "КОНТРОЛЬ СУШИ", en = "LAND CONTROL" },
-	["hud.goal"] = { ru = "ЦЕЛЬ %d%%", en = "GOAL %d%%" },
-	-- §15о: доля к победе — вместе с союзниками и вассалами (вассалы наполовину)
-	["hud.withBloc"] = { ru = "с союзом", en = "with bloc" },
-	["hud.youShare"] = { ru = "Вы %.1f%%", en = "You %.1f%%" },
-	["hud.leaderLabel"] = { ru = "· Лидер:", en = "· Leader:" }, -- §15ш Ш1
-	["hud.youLead"] = { ru = "— вы лидер", en = "— you lead" },
+	-- §15ь Л10: сверху — условие победы (доля суши блока: союзники и вассалы наполовину — §15о)
+	["hud.winHead"] = { ru = "ПОБЕДА", en = "VICTORY" },
+	["hud.winLand"] = { ru = "%d%% суши", en = "%d%% of land" },
+	["hud.winTeam"] = { ru = "%d%% суши командой", en = "%d%% of land as a team" },
 	["hud.place"] = { ru = "#%d · %.1f%%", en = "#%d · %.1f%%" },
 	-- §15к подсказка при наведении на карту
 	["tip.neutral"] = { ru = "Ничья земля", en = "Unclaimed land" },
@@ -3141,6 +3137,8 @@ local TABLE: { [string]: Entry } = {
 	["nation.act.intel"] = { ru = "Разведка", en = "Intelligence" },
 	["nation.act.capital"] = { ru = "К столице", en = "To the capital" },
 	["nation.act.diplomacy"] = { ru = "Вся дипломатия", en = "All diplomacy" },
+	["nation.more"] = { ru = "Ещё (%d)", en = "More (%d)" }, -- §15ь Л10: подарок, договоры, разведка, история
+	["nation.less"] = { ru = "Скрыть", en = "Hide" },
 	["nation.hint.declare"] = {
 		ru = "Мобилизация %d с, потом фронт",
 		en = "Mobilization %d s, then the front",

@@ -35,7 +35,8 @@ local function freeShare(w: number, h: number, rects: { Rect }): number
 end
 
 -- Худший случай столбика по центру: сколько карточек на экране при «Обычно».
-local function centerCards(): number
+-- §15ь Л10: на ПК — карточка и активная цель, на телефоне — одна.
+local function centerCards(phone: boolean?): number
 	local shown = HudFocus.pick({
 		Alarm = true,
 		PeaceOffer = true,
@@ -43,7 +44,7 @@ local function centerCards(): number
 		WarStatus = true,
 		DoomBar = true,
 		TaskCard = true,
-	}, {})
+	}, { phone = phone })
 	local n = 0
 	for name in shown do
 		if not HudFocus.isAlways(name) then
@@ -55,9 +56,10 @@ end
 
 T.describe("Карта главнее (§15ъ)", function()
 	T.it(
-		"в столбике по центру при «Обычно» — одна карточка (тревога — вне счёта)",
+		"в столбике по центру при «Обычно» — карточка и цель (телефон — одна; тревога — вне счёта)",
 		function()
-			T.expect(centerCards()).toBe(1)
+			T.expect(centerCards()).toBe(2)
+			T.expect(centerCards(true)).toBe(1)
 		end
 	)
 
@@ -81,7 +83,7 @@ T.describe("Карта главнее (§15ъ)", function()
 					lay.chips,
 					{ x = lay.side.x, y = lay.side.y, w = lay.side.w, h = math.min(lay.side.h, hud.SideColumnH) },
 					{ x = lay.feed.x, y = lay.feed.y + lay.feed.h - feedH, w = lay.feed.w, h = feedH },
-					{ x = lay.centerX - cardW / 2, y = lay.topY, w = cardW, h = cardH * centerCards() },
+					{ x = lay.centerX - cardW / 2, y = lay.topY, w = cardW, h = cardH * centerCards(true) },
 				}
 				if not lay.inBand then
 					table.insert(rects, lay.menu)
@@ -109,7 +111,7 @@ T.describe("Карта главнее (§15ъ)", function()
 				local buttonsH = 4 * r.MapButtons.HeightPx + 3 * r.MapButtons.GapPx
 				local rects: { Rect } = {
 					{ x = (w - 560) / 2, y = 8, w = 560, h = 70 }, -- верхняя полоса: время, «Контроль суши», 🔔
-					{ x = (w - 560) / 2, y = 84, w = 560, h = hud.CardMaxH * centerCards() }, -- одна карточка
+					{ x = (w - 560) / 2, y = 84, w = 560, h = hud.CardMaxH * centerCards() }, -- карточка и цель (§15ь Л10)
 					{ x = w - 12 - hud.SideColumnW, y = 8, w = hud.SideColumnW, h = hud.SideColumnH }, -- одна плашка
 					{ x = 12, y = 64, w = strikesW * strikesScale, h = 196 * strikesScale }, -- «УДАРЫ»
 					{

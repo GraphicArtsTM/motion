@@ -5,6 +5,8 @@
 	Цель-город на карте — «дышащее» золотое кольцо (рамка на canvas). Выполнено — карточка вспыхивает золотом
 	«Выполнено! +$N», не успели — гаснет «Не успели»; новая — «выпрыгивает». Данные — cs.task (раз в секунду),
 	таймер идёт сам (ClientState.taskLeft); события taskNew / taskDone / taskFailed — сразу.
+	§15ь Л10: одна активная цель — сразу под таймером (вне счёта карточек HudFocus), кнопка «📍 Показать на карте» видна
+	у задачи любого вида.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -321,18 +323,11 @@ function TaskCard.new(
 		if p ~= nil then
 			suggestBtn.Text = string.format(t("task.setPercent"), math.round(p * 100))
 		end
-		local gotoText: string? = nil
-		if task.kind == "City" then
-			gotoText = string.format(t("task.goto"), cityName(task.cell))
-		elseif task.kind == "Front" then
-			gotoText = t("task.gotoFront")
-		end
-		gotoBtn.Visible = gotoText ~= nil
-		if gotoText ~= nil then
-			gotoBtn.Text = gotoText
-			gotoBtn.Size = if p ~= nil then UDim2.new(0.5, -3, 0, 30) else UDim2.new(1, 0, 0, 30)
-		end
-		actions.Visible = gotoText ~= nil or p ~= nil
+		-- §15ь Л10: «Показать на карте» — у задачи любого вида (город, фронт — к цели; земля, стройка — к столице).
+		gotoBtn.Visible = target() ~= nil
+		gotoBtn.Text = t("task.showOnMap")
+		gotoBtn.Size = if p ~= nil then UDim2.new(0.5, -3, 0, 30) else UDim2.new(1, 0, 0, 30)
+		actions.Visible = gotoBtn.Visible or p ~= nil
 	end
 
 	local function setIcon(kind: string)

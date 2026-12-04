@@ -4,6 +4,7 @@
 	- граница с врагом: на вашей стороне границы с каждой державой, с которой у вас война или мобилизация, — красные
 	  метки, по ним бежит волна (WarFx.borderSamples, только в кадре);
 	- держава под курсором: её контур светится точками её цвета ближе к белому (MapOutline.outline, в кадре);
+	- §15ь Л10: держава открытой карточки (setFocus) — тот же контур, держится, пока карточка открыта;
 	- котлы (cs.world.pockets, сервер раз в секунду): мигающий пунктир по краю куска (MapOutline.component) и подпись —
 	  чужой «КОТЁЛ · 23 с» (пунктир и подпись золотом), свой «ВЫ В КОТЛЕ · 23 с» (пунктир белый, подпись красная);
 	  котёл с городом — без секунд.
@@ -32,6 +33,7 @@ type CameraState = CameraMath.CameraState
 export type MapHighlightLayer = {
 	setHover: (owner: number?) -> (), -- держава под курсором (nil / 0 — никого)
 	setLeader: (id: number) -> (), -- §15й Й3: лидер в финале — золотой контур (0 — нет)
+	setFocus: (id: number?) -> (), -- §15ь Л10: держава открытой карточки — её контур держится (nil / 0 — нет)
 	update: (now: number, state: CameraState) -> (),
 }
 
@@ -72,6 +74,8 @@ function MapHighlightLayer.new(canvas: Frame, cs: ClientState, lang: Strings.Lan
 
 	local hover = 0
 	local leader = 0
+	local focus = 0 -- §15ь Л10
+	local focusCells: { number } = {}
 	local leaderCells: { number } = {}
 	local warCells: { number } = {}
 	local hoverCells: { number } = {}
@@ -146,6 +150,13 @@ function MapHighlightLayer.new(canvas: Frame, cs: ClientState, lang: Strings.Lan
 		if leader ~= 0 and leader ~= hover then
 			for _, c in MapOutline.outline(ownerAt, w, h, leader, x0, y0, x1, y1, stride, maxLeader) do
 				table.insert(leaderCells, c)
+			end
+		end
+		-- §15ь Л10: держава открытой карточки (под курсором та же — рисует наведение).
+		table.clear(focusCells)
+		if focus ~= 0 and focus ~= hover then
+			for _, c in MapOutline.outline(ownerAt, w, h, focus, x0, y0, x1, y1, stride, maxHover) do
+				table.insert(focusCells, c)
 			end
 		end
 		-- Держава под курсором.
@@ -223,6 +234,14 @@ function MapHighlightLayer.new(canvas: Frame, cs: ClientState, lang: Strings.Lan
 				put(c, Theme.Colors.Gold, 0.45 - 0.35 * breath)
 			end
 		end
+		-- §15ь Л10: контур державы открытой карточки — ровнее наведения.
+		if focus ~= 0 and #focusCells > 0 then
+			local color = nationColor(focus):Lerp(Theme.color("White"), cfg.HoverLighten)
+			local breath = 0.5 + 0.5 * math.sin(phase * 0.5)
+			for _, c in focusCells do
+				put(c, color, 0.2 - 0.15 * breath)
+			end
+		end
 		-- Контур державы под курсором.
 		if hover ~= 0 and #hoverCells > 0 then
 			local color = nationColor(hover):Lerp(Theme.color("White"), cfg.HoverLighten)
@@ -265,6 +284,13 @@ function MapHighlightLayer.new(canvas: Frame, cs: ClientState, lang: Strings.Lan
 			if o ~= hover then
 				hover = o
 				nextScan = 0 -- контур — сразу
+			end
+		end,
+		setFocus = function(id: number?)
+			local f = id or 0
+			if f ~= focus then
+				focus = f
+				nextScan = 0
 			end
 		end,
 		setLeader = function(id: number)

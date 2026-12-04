@@ -200,8 +200,8 @@ function MatchHud.new(
 			send("pickDone", {})
 		end
 	end)
-	-- §15л ч.5 Верх матча как в похожих играх: одна панель — слева «Время матча», справа «Контроль суши» (полоса до
-	-- цели победы, белая черта — ваша доля, подпись «Вы N%» и лидер). Остальное (режим, потоп, пауза) — строками ниже.
+	-- §15л ч.5 Верх матча: одна панель — слева «Время матча», справа условие победы (§15ь Л10: «ПОБЕДА · 60% суши»;
+	-- своя доля — только справа в PlaceChip, полосы «Контроль суши» и лидера здесь нет). Режим, потоп, пауза — ниже.
 	local top = Instance.new("Frame")
 	top.Name = "MatchTop"
 	top.BackgroundTransparency = 1
@@ -251,43 +251,17 @@ function MatchHud.new(
 	divider.Size = UDim2.fromOffset(2, 44)
 	divider.LayoutOrder = 2
 	divider.Parent = top
+	-- §15ь Л10: условие победы — заголовок и одна крупная строка.
 	local controlCol = column(3)
-	local controlHead = Instance.new("Frame")
-	controlHead.BackgroundTransparency = 1
-	controlHead.Size = UDim2.fromOffset(320, 16)
-	controlHead.LayoutOrder = 1
-	controlHead.Parent = controlCol
-	local controlTitle = richLabel(controlHead, 12)
+	local controlTitle = richLabel(controlCol, 12)
 	controlTitle.TextColor3 = Theme.Colors.Muted
-	controlTitle.Text = Strings.get("hud.controlTitle", lang)
-	local goalText = richLabel(controlHead, 12)
-	goalText.AnchorPoint = Vector2.new(1, 0)
-	goalText.Position = UDim2.fromScale(1, 0)
-	goalText.TextXAlignment = Enum.TextXAlignment.Right
+	controlTitle.Text = Strings.get("hud.winHead", lang)
+	controlTitle.LayoutOrder = 1
+	local goalText = richLabel(controlCol, 18)
+	goalText.Name = "WinGoal"
 	goalText.TextColor3 = Theme.Colors.Gold
 	goalText.FontFace = Theme.FontBold
-	local leaderBar = Instance.new("Frame")
-	leaderBar.Name = "LeaderBar"
-	leaderBar.BackgroundColor3 = Theme.Colors.Backdrop
-	leaderBar.BorderSizePixel = 0
-	leaderBar.Size = UDim2.fromOffset(320, 10)
-	leaderBar.LayoutOrder = 2
-	leaderBar.Parent = controlCol
-	local leaderFill = Instance.new("Frame")
-	leaderFill.BorderSizePixel = 0
-	leaderFill.Size = UDim2.fromScale(0, 1)
-	leaderFill.Parent = leaderBar
-	local myMark = Instance.new("Frame")
-	myMark.Name = "Me"
-	myMark.AnchorPoint = Vector2.new(0.5, 0.5)
-	myMark.Size = UDim2.fromOffset(3, 16)
-	myMark.Position = UDim2.fromScale(0, 0.5)
-	myMark.BackgroundColor3 = Theme.color("White")
-	myMark.BorderSizePixel = 0
-	myMark.ZIndex = 3
-	myMark.Parent = leaderBar
-	local controlText = richLabel(controlCol, 13)
-	controlText.LayoutOrder = 3
+	goalText.LayoutOrder = 2
 	local topDivider = divider
 	-- §15ъ Ч2: справа в верхней полосе — значок «Судного дня» (таймер) и колокольчик (ждущие карточки по центру).
 	local extraCol = Instance.new("Frame")
@@ -856,21 +830,8 @@ function MatchHud.new(
 			placeChip.Visible = false
 		end
 		if showBar and stats ~= nil then
-			local best, bestCells = ClientState.victoryLeader(cs)
-			local share = bestCells / math.max(1, totalLand)
-			local bestOwn = ClientState.statsOf(cs, best)
-			local bestWithBloc = bestOwn ~= nil and bestCells > bestOwn.cells + 0.5
-			leaderFill.Size = UDim2.fromScale(math.clamp(share / cs.rules.victoryShare, 0, 1), 1)
 			local mine = if cs.myNation ~= nil then ClientState.statsOf(cs, cs.myNation) else nil
 			local myShare = if mine ~= nil then mine.cells / math.max(1, totalLand) else 0
-			-- К победе: свой блок; вассал сам не побеждает — у него своя суша.
-			local myVictory = myShare
-			local myWithBloc = false
-			if mine ~= nil and ClientState.overlordOf(cs, mine.id) == nil then
-				local bloc = ClientState.blocLand(cs, mine.id)
-				myVictory = bloc / math.max(1, totalLand)
-				myWithBloc = bloc > mine.cells + 0.5
-			end
 			placeChip.Visible = mine ~= nil
 			if mine ~= nil then
 				local place = 1
@@ -880,51 +841,17 @@ function MatchHud.new(
 					end
 				end
 				placeText.Text = string.format(Strings.get("hud.place", lang), place, myShare * 100)
-				-- §15ш Ш4: «доля мира» на полосе — то же число в тот же момент, что «#N · доля».
+				-- §15ш Ш4: «доля мира» — то же число в тот же момент, что «#N · доля».
 				local values = lastValues
 				if values ~= nil then
 					values.land = myShare * 100
 				end
 			end
-			myMark.Visible = mine ~= nil
-			myMark.Position = UDim2.fromScale(math.clamp(myVictory / cs.rules.victoryShare, 0, 1), 0.5)
-			goalText.Text = string.format(Strings.get("hud.goal", lang), math.round(cs.rules.victoryShare * 100))
-			local function nationHex(id: number?): string
-				local nn = if id ~= nil then cs.nations[id] else nil
-				if nn == nil or nn.colorIndex < 1 then
-					return gold
-				end
-				local c = NationColors.Colors[nn.colorIndex]
-				return string.format("#%02x%02x%02x", c.r, c.g, c.b)
-			end
-			local you = if mine ~= nil
-				then string.format(
-					'<font color="%s">■</font> %s  ',
-					nationHex(cs.myNation),
-					string.format(Strings.get("hud.youShare", lang), myVictory * 100)
-						.. (if myWithBloc and not compactTop then " " .. Strings.get("hud.withBloc", lang) else "")
-				)
-				else ""
-			-- §15ш Ш1: лидер словами — знака короны нет в шрифте интерфейса (был пустой квадрат).
-			controlText.Text = if mine ~= nil and best == cs.myNation
-				then you .. string.format('<font color="%s">%s</font>', gold, Strings.get("hud.youLead", lang))
-				else you .. string.format(
-					'<font color="%s">%s</font> <font color="%s">■</font> %s %.1f%%%s',
-					gold,
-					if compactTop then "·" else Strings.get("hud.leaderLabel", lang),
-					nationHex(best),
-					escape(nationName(best)),
-					share * 100,
-					if bestWithBloc and not compactTop then " " .. Strings.get("hud.withBloc", lang) else ""
-				)
-			local n = cs.nations[best]
-			leaderFill.BackgroundColor3 = if n ~= nil and n.colorIndex >= 1
-				then Color3.fromRGB(
-					NationColors.Colors[n.colorIndex].r,
-					NationColors.Colors[n.colorIndex].g,
-					NationColors.Colors[n.colorIndex].b
-				)
-				else Theme.Colors.Gold
+			-- §15ь Л10: сверху — только условие победы (своя доля — в PlaceChip справа).
+			goalText.Text = string.format(
+				Strings.get(if cs.rules.teams then "hud.winTeam" else "hud.winLand", lang),
+				math.round(cs.rules.victoryShare * 100)
+			)
 		end
 		if text ~= lastBanner then
 			lastBanner = text
@@ -1438,20 +1365,12 @@ function MatchHud.new(
 			controlTitle.Visible = not c
 			timeBig.TextSize = if c then 20 else 26
 			bannerText.TextSize = if c then 14 else 18
-			controlText.TextSize = if c then 12 else 13
+			goalText.TextSize = if c then 14 else 18
 			-- §15ё Ё7: на телефоне строка не шире полосы (иначе плашка расползается и время уходит под «⚙»).
 			compactTop = c
-			controlText.AutomaticSize = if c then Enum.AutomaticSize.None else Enum.AutomaticSize.XY
-			controlText.TextTruncate = if c then Enum.TextTruncate.AtEnd else Enum.TextTruncate.None
 			lastBanner = "~" -- пересобрать строку
 			topList.Padding = UDim.new(0, if c then 10 else 16)
 			topDivider.Size = UDim2.fromOffset(2, if c then 30 else 44)
-			local barW = if c then 170 else 320
-			controlHead.Size = UDim2.fromOffset(barW, if c then 14 else 16)
-			leaderBar.Size = UDim2.fromOffset(barW, if c then 8 else 10)
-			if c then
-				controlText.Size = UDim2.fromOffset(barW, 14)
-			end
 			placeText.TextSize = if c then 16 else 20
 		end,
 	}

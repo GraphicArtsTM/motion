@@ -1365,7 +1365,8 @@ Config.Render = {
 		MaxCityLights = 120,
 	},
 	-- §15й Й7: окно державы — само закрывается через AutoCloseSec, перерисовка раз в RefreshSec.
-	NationCard = { AutoCloseSec = 30, RefreshSec = 0.25 },
+	-- §15ь Л10: карточка державы — сбоку слева (ширина, середина по высоте — доля экрана), основных действий не больше.
+	NationCard = { AutoCloseSec = 30, RefreshSec = 0.25, SideWidthPx = 340, SideLeftPx = 12, SideY = 0.5, MainMax = 3 },
 	-- §15й Й6: предложения справа (полоса таймера краснеет за UrgentSec) и свободная часть экрана для «К фронту».
 	Offers = { UrgentSec = 5, WidthPx = 380 }, -- §15ъ: предложения (пакт, мир) — строкой одной ширины в столбике
 	FreeArea = {
@@ -1960,13 +1961,14 @@ Config.Hud = {
 		"WarStatus", -- полоса своей войны
 		"FinaleStrip",
 		"DoomBar",
-		"TaskCard",
 		"Resolutions",
 		"WorldBanner",
 		"PrivateServer",
 	},
 	-- Всегда на месте и в счёт не идут: тревога, фаза (выбор старта), пауза, зритель, режимы карты, включённые игроком.
 	Always = { "Alarm", "PhaseBanner", "Solo", "SpectateChip", "ThreatLegend", "LogisticsLegend" },
+	-- §15ь Л10: одна активная цель под таймером — вне счёта (MaxCards), прячется только с «чистой картой».
+	Goal = { "TaskCard" },
 	-- Плотность (настройка игрока, Ч3): сколько карточек сразу; «min» — только эти (остальное — на колокольчике).
 	MaxCards = { min = 1, normal = 1, full = 3 },
 	MinOnly = { "Siren", "PeaceOffer", "DiplomacyOffer" },

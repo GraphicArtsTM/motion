@@ -145,4 +145,25 @@ T.describe("Окно державы (§15й Й7)", function()
 			T.expect(NationCard.balance(300, -1)).toBe(nil)
 		end
 	)
+	T.it(
+		"§15ь Л10: сверху — основные действия (не больше трёх), подарок и договоры — под «Ещё»",
+		function()
+			local main, more = NationCard.split(NationCard.actions(base()), 3)
+			T.expect(table.concat(keys(main), ",")).toBe("declare,alliance")
+			T.expect(find(more, "gift") ~= nil).toBe(true)
+			T.expect(find(more, "pact") ~= nil).toBe(true)
+			T.expect(find(more, "trade") ~= nil).toBe(true)
+			T.expect(find(more, "diplomacy") ~= nil).toBe(true)
+			T.expect(#main + #more).toBe(#NationCard.actions(base()))
+			local f = base()
+			f.atWar = true
+			local warMain = NationCard.split(NationCard.actions(f), 3)
+			T.expect(table.concat(keys(warMain), ",")).toBe("front,peace")
+			f.atWar, f.treaty = false, "alliance"
+			local allyMain = NationCard.split(NationCard.actions(f), 3)
+			T.expect(table.concat(keys(allyMain), ",")).toBe("declare,trust")
+			local one = NationCard.split(NationCard.actions(base()), 1)
+			T.expect(#one).toBe(1)
+		end
+	)
 end)

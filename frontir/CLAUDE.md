@@ -516,6 +516,11 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   клетки зданий — ящиком `BarDrawer` и на ПК (ставит `aboveBar`), лишние юниты найма скрыты до казарм, Магазин — в «≡»,
   размеры — `Render.CommandBar.CaptionPx / ValuePx`. Приказ у цели — чистый `OrderPreview` (`compute`, `fromClient`):
   первая строка `MapTooltip` на ничьей земле и надпись `FeedbackLayer.sent(..., order)` из `onSent` в `Main.client`.
+- §15ь Л10: окно державы — компактная карточка сбоку (`NationWindow`, рамка `DeclareWar`, место — `aboveBar`,
+  `Render.NationCard.Side*`), основные действия — `NationCard.split` (остальное под «Ещё»), подсветка — `target()` →
+  `MapHighlightLayer.setFocus`. Верх: условие победы (`hud.winLand / winTeam`), своя доля — только `PlaceChip`.
+  Активная цель — `Config.Hud.Goal` (`HudFocus.isGoal`: вне счёта, кроме `clean`, `phone`, «минимума»), `TaskCard` —
+  сразу после `PhaseBanner` в `TopCenter`, кнопка «Показать на карте» у любой задачи.
 
 ## Звук и музыка (этап 10б)
 - Файлы звуков генерирует `tools/sfx_gen` (`tools/lib/Synth`, `tools/lib/SoundBank`) в `assets/audio`; в игру —

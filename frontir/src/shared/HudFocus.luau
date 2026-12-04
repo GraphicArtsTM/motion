@@ -5,23 +5,33 @@
 	Config.Hud.Priority не больше MaxCards[density], «Always» — всегда и вне счёта. hold — карточка, вызванная
 	колокольчиком (первой, если хочет показаться). clean — карту двигают: только «Always» (тревога, пауза…).
 	opening — экран старта (§15ь Л8): из остальных — только Config.Opening.Cards.
+	§15ь Л10: активная цель (Config.Hud.Goal — карточка задачи) — всегда, вне счёта, кроме «чистой карты» и плотности
+	«минимум»; на телефоне (phone) места на две нет — цель в очереди сразу после предложений.
 	Возвращает, что показать, и сколько хотящих ждёт (число на колокольчике), по порядку важности.
 ]]
 
 local Config = require("./Config")
 
 export type Density = "min" | "normal" | "full"
-export type Options = { density: Density?, hold: string?, clean: boolean?, opening: boolean? }
+export type Options = { density: Density?, hold: string?, clean: boolean?, opening: boolean?, phone: boolean? }
 
 local HudFocus = {}
 
 -- Карточка в столбике, но не в списках Config.Hud — тоже ждёт, после всех из Priority.
 local function rank(name: string): number
+	if table.find(Config.Hud.Goal, name) ~= nil then
+		return (table.find(Config.Hud.Priority, "DiplomacyOffer") or 0) + 0.5 -- §15ь Л10: цель в очереди
+	end
 	return table.find(Config.Hud.Priority, name) or (#Config.Hud.Priority + 1)
 end
 
 function HudFocus.isAlways(name: string): boolean
 	return table.find(Config.Hud.Always, name) ~= nil
+end
+
+-- §15ь Л10: активная цель — под таймером, вне счёта карточек.
+function HudFocus.isGoal(name: string): boolean
+	return table.find(Config.Hud.Goal, name) ~= nil
 end
 
 function HudFocus.pick(wanted: { [string]: boolean }, opts: Options): ({ [string]: boolean }, { string })
@@ -31,7 +41,9 @@ function HudFocus.pick(wanted: { [string]: boolean }, opts: Options): ({ [string
 	local queue: { string } = {}
 	for name, want in wanted do
 		if want then
-			if HudFocus.isAlways(name) then
+			-- §15ь Л10: цель — вне счёта, как «всегда» (кроме чистой карты, телефона и «минимума»).
+			local goal = HudFocus.isGoal(name) and not opts.clean and not opts.phone and density ~= "min"
+			if HudFocus.isAlways(name) or goal then
 				shown[name] = true
 			else
 				table.insert(queue, name)

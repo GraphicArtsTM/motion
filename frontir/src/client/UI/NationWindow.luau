@@ -3,8 +3,11 @@
 	NationWindow — окно державы (GDD §15й Й7): нажатие на чужую державу. Шапка (портрет, имя, бот, плашка отношения,
 	«Предатель»), сравнение «она · вы» (суша, сила, города) с полосой «кто сильнее», действия плитками по группам
 	ВОЙНА · ДИПЛОМАТИЯ · РАЗВЕДКА · ЕЩЁ — значок, название, строка «что будет» или почему нельзя (чистый NationCard).
-	Рамка зовётся «DeclareWar» (на её место в раскладке HUD и телефона): Main ставит её снизу по центру, на телефоне —
-	во всю ширину снизу. Окно мира и требование провинции — у WarPanel и DiplomacyPanel (connect).
+	Рамка зовётся «DeclareWar» (на её место в раскладке HUD и телефона). Окно мира и требование провинции — у WarPanel и
+	DiplomacyPanel (connect).
+	§15ь Л10: компактная карточка сбоку слева (Main — aboveBar; телефон — во всю ширину снизу), карта открыта, держава
+	подсвечена на карте (target → MapHighlightLayer.setFocus). Сверху — отношения, сравнение сил и основные действия
+	строками (NationCard.split, не больше Render.NationCard.MainMax); остальное — под «Ещё (N)» плитками в два ряда.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,14 +40,15 @@ export type NationWindow = {
 	open: (target: number) -> (),
 	close: () -> (),
 	isOpen: () -> boolean,
+	target: () -> number?, -- §15ь Л10: чья карточка открыта (подсветка на карте)
 	update: (now: number) -> (),
 	connect: (links: Links) -> (),
 }
 
 local NationWindow = {}
 
-local WIDTH = 520
-local TILE_H = 52
+local TILE_H = 52 -- плитка под «Ещё»
+local ROW_H = 46 -- §15ь Л10: основное действие — строкой во всю ширину
 
 local ICONS: { [string]: string } = {
 	declare = "army",
@@ -60,6 +64,7 @@ local ICONS: { [string]: string } = {
 	capital = "home",
 	diplomacy = "diplomacy",
 }
+local PORTRAIT_W, PORTRAIT_H, TEXT_X = 72, 48, 82 -- §15ь Л10: шапка компактной карточки
 local GROUP_COLOR: { [string]: string } = { war = "Red", diplo = "Sky", intel = "Gold", more = "Mist" }
 
 local function hex(c: Color3): string
@@ -92,6 +97,7 @@ function NationWindow.new(
 	end
 	local links: Links = {}
 
+	local WIDTH = cfg.SideWidthPx
 	local frame = Instance.new("Frame")
 	frame.Name = "DeclareWar"
 	frame.Size = UDim2.fromOffset(WIDTH, 0)
@@ -102,7 +108,7 @@ function NationWindow.new(
 	frame.Visible = false
 	frame.Parent = gui
 	MenuKit.corner(frame, 12)
-	MenuKit.pad(frame, 14, 12)
+	MenuKit.pad(frame, 12, 10)
 	local edge = MenuKit.stroke(frame, Theme.Colors.PanelBorder, 2)
 	MenuKit.list(frame, 6)
 	local scale = Instance.new("UIScale")
@@ -115,19 +121,22 @@ function NationWindow.new(
 	-- Шапка: портрет | имя, бот | плашка отношения | ×.
 	local head = MenuKit.box(frame, "Head", 1)
 	head.AutomaticSize = Enum.AutomaticSize.None
-	head.Size = UDim2.new(1, 0, 0, 68)
+	head.Size = UDim2.new(1, 0, 0, 52)
 	local portraitHost = MenuKit.box(head, "Portrait")
 	portraitHost.AutomaticSize = Enum.AutomaticSize.None
-	portraitHost.Size = UDim2.fromOffset(96, 64)
+	portraitHost.Size = UDim2.fromOffset(PORTRAIT_W, PORTRAIT_H)
 	local portrait: GuiObject? = nil
 	local portraitColor = -1
-	local name = MenuKit.label(head, "", 20, Theme.Colors.Text, true)
+	local name = MenuKit.label(head, "", 17, Theme.Colors.Text, true)
 	name.FontFace = Theme.FontHeavy
-	name.Position = UDim2.fromOffset(108, 2)
-	local sub = MenuKit.label(head, "", 13, Theme.Colors.Muted, false)
-	sub.Position = UDim2.fromOffset(108, 30)
+	name.Position = UDim2.fromOffset(TEXT_X, 0)
+	name.AutomaticSize = Enum.AutomaticSize.None
+	name.Size = UDim2.new(1, -(TEXT_X + 36), 0, 20)
+	name.TextTruncate = Enum.TextTruncate.AtEnd
+	local sub = MenuKit.label(head, "", 12, Theme.Colors.Muted, false)
+	sub.Position = UDim2.fromOffset(TEXT_X, 20)
 	local chip = MenuKit.label(head, "", 12, Theme.color("Ink"), true)
-	chip.Position = UDim2.fromOffset(108, 48)
+	chip.Position = UDim2.fromOffset(TEXT_X, 35)
 	chip.BackgroundTransparency = 0
 	MenuKit.pad(chip, 8, 1)
 	MenuKit.corner(chip, 6)
@@ -136,8 +145,8 @@ function NationWindow.new(
 	traitorChip.BackgroundColor3 = Theme.Colors.Alert
 	MenuKit.pad(traitorChip, 8, 1)
 	MenuKit.corner(traitorChip, 6)
-	local close = MenuKit.button(head, "×", "normal", 32)
-	close.Size = UDim2.fromOffset(32, 32)
+	local close = MenuKit.button(head, "×", "normal", 30)
+	close.Size = UDim2.fromOffset(30, 30)
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.fromScale(1, 0)
 	close.TextSize = 18
@@ -145,7 +154,7 @@ function NationWindow.new(
 	-- Сравнение «она · вы».
 	local compare = MenuKit.box(frame, "Compare", 2)
 	compare.AutomaticSize = Enum.AutomaticSize.None
-	compare.Size = UDim2.new(1, 0, 0, 50)
+	compare.Size = UDim2.new(1, 0, 0, 54)
 	compare.BackgroundTransparency = 0
 	compare.BackgroundColor3 = Theme.Colors.Backdrop
 	MenuKit.corner(compare, 8)
@@ -160,8 +169,7 @@ function NationWindow.new(
 		value.FontFace = Theme.FontHeavy
 		value.Position = UDim2.fromOffset(0, 12)
 		local mine = MenuKit.label(col, "", 11, Theme.Colors.Muted, false)
-		mine.AnchorPoint = Vector2.new(1, 0)
-		mine.Position = UDim2.new(1, -8, 0, 17)
+		mine.Position = UDim2.fromOffset(0, 33) -- §15ь Л10: узкая карточка — «вы N» под числом
 		table.insert(cols, { cap = cap, value = value, mine = mine })
 	end
 	local balanceRow = MenuKit.box(frame, "Balance", 3)
@@ -180,28 +188,33 @@ function NationWindow.new(
 	local balanceText = MenuKit.label(balanceRow, "", 12, Theme.Colors.Muted, true)
 	balanceText.Position = UDim2.fromOffset(0, 10)
 
-	-- Группы действий: заголовок и плитки.
+	-- §15ь Л10: основные действия — строками во всю ширину; остальное — «Ещё (N)», плитки в два ряда.
 	type Tile = { button: TextButton, title: TextLabel, line: TextLabel, icon: Frame, stroke: UIStroke }
 	local tiles: { [string]: Tile } = {}
-	local sections: { [string]: { header: TextLabel, grid: Frame, layout: UIGridLayout } } = {}
 	local onAction: (key: string) -> () = function(_key: string) end
-	for k, group in NationCard.Groups do
-		local header =
-			MenuKit.label(frame, t("nation.group." .. group), 12, Theme.color(GROUP_COLOR[group]), true, 3 + k * 2)
-		local grid = MenuKit.box(frame, "Group_" .. group, 4 + k * 2)
-		grid.Size = UDim2.fromScale(1, 0)
-		grid.AutomaticSize = Enum.AutomaticSize.Y
-		local layout = Instance.new("UIGridLayout")
-		layout.CellPadding = UDim2.fromOffset(8, 8)
-		layout.CellSize = UDim2.new(1 / 3, -6, 0, TILE_H)
-		layout.SortOrder = Enum.SortOrder.LayoutOrder
-		layout.Parent = grid
-		sections[group] = { header = header, grid = grid, layout = layout }
-	end
-	local function tileFor(key: string, group: string, order: number): Tile
+	local mainList = MenuKit.box(frame, "Main", 4)
+	mainList.Size = UDim2.fromScale(1, 0)
+	mainList.AutomaticSize = Enum.AutomaticSize.Y
+	MenuKit.list(mainList, 6)
+	local moreButton = MenuKit.button(frame, "", "normal", 30, 5)
+	moreButton.Name = "More"
+	moreButton.Size = UDim2.new(1, 0, 0, 30)
+	moreButton.TextSize = 14
+	local moreOpen = false
+	local moreGrid = MenuKit.box(frame, "MoreActions", 6)
+	moreGrid.Size = UDim2.fromScale(1, 0)
+	moreGrid.AutomaticSize = Enum.AutomaticSize.Y
+	moreGrid.Visible = false
+	local moreLayout = Instance.new("UIGridLayout")
+	moreLayout.CellPadding = UDim2.fromOffset(6, 6)
+	moreLayout.CellSize = UDim2.new(1 / 2, -3, 0, TILE_H)
+	moreLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	moreLayout.Parent = moreGrid
+	local function tileFor(key: string, group: string, parent: Instance, order: number): Tile
 		local existing = tiles[key]
 		if existing ~= nil then
 			existing.button.LayoutOrder = order
+			existing.button.Parent = parent
 			return existing
 		end
 		local b = Instance.new("TextButton")
@@ -211,7 +224,8 @@ function NationWindow.new(
 		b.BackgroundColor3 = Theme.Colors.Backdrop
 		b.BorderSizePixel = 0
 		b.LayoutOrder = order
-		b.Parent = sections[group].grid
+		b.Size = UDim2.new(1, 0, 0, ROW_H) -- в сетке «Ещё» размер задаёт UIGridLayout
+		b.Parent = parent
 		MenuKit.corner(b, 8)
 		local stroke = MenuKit.stroke(b, Theme.color(GROUP_COLOR[group]), 1)
 		local icon = MenuKit.icon(b, ICONS[key] or "hint", 3)
@@ -396,7 +410,7 @@ function NationWindow.new(
 			if portrait ~= nil then
 				portrait:Destroy()
 			end
-			portrait = CardKit.art(portraitHost, "nation." .. math.max(1, ci), 96, 64)
+			portrait = CardKit.art(portraitHost, "nation." .. math.max(1, ci), PORTRAIT_W, PORTRAIT_H)
 		end
 		name.Text = string.format('<font color="%s">%s</font>', hex(colorOf(id)), escape(nationName(id)))
 		sub.Text = if n ~= nil
@@ -411,7 +425,7 @@ function NationWindow.new(
 		edge.Color = if f.atWar or f.mobilizing then Theme.Colors.Alert else Theme.Colors.PanelBorder
 		local traitor = ClientState.isTraitor(cs, id, now, ClientState.simRate(cs))
 		traitorChip.Visible = traitor
-		traitorChip.Position = UDim2.fromOffset(108 + chip.AbsoluteSize.X / math.max(UiScale.factor(), 1e-3) + 8, 48)
+		traitorChip.Position = UDim2.fromOffset(TEXT_X + chip.AbsoluteSize.X / math.max(UiScale.factor(), 1e-3) + 8, 35)
 		-- Сравнение.
 		local theirPower, myPower = powerOf(id), powerOf(me)
 		cols[1].value.Text = string.format("%.1f%%", landOf(id))
@@ -436,34 +450,38 @@ function NationWindow.new(
 		else
 			balanceText.Text = t("nation.bal.even")
 		end
-		-- Действия.
+		-- Действия: основные — строками, остальные — под «Ещё».
 		local phone = UiScale.isPhone(gui)
-		local list = NationCard.actions(f)
+		local main, more = NationCard.split(NationCard.actions(f), cfg.MainMax)
 		local shown: { [string]: boolean } = {}
-		for _, group: NationCard.Group in NationCard.Groups do
-			local sec = sections[group]
-			sec.layout.CellSize = UDim2.new(if phone then 1 / 2 else 1 / 3, -6, 0, TILE_H)
-			local items = NationCard.inGroup(list, group)
-			sec.header.Visible = #items > 0
-			sec.grid.Visible = #items > 0
-			for order, a in items do
-				local tile = tileFor(a.key, group, order)
-				shown[a.key] = true
-				tile.button.Visible = true
-				tile.button:SetAttribute("Enabled", a.enabled)
-				tile.button.AutoButtonColor = a.enabled
-				tile.title.TextTransparency = if a.enabled then 0 else 0.45
-				-- На телефоне плитка в полокна шире — шрифт крупнее (мелкий текст на экране телефона не прочесть).
-				tile.title.TextSize = if phone then 15 else 14
-				tile.line.TextSize = if phone then 12 else 11
-				tile.line.Text = hintOf(a, f)
-				tile.line.TextColor3 = if a.warn ~= nil
-					then Theme.color("Orange")
-					elseif not a.enabled then Theme.Colors.Alert
-					else Theme.Colors.Muted
-				tile.stroke.Transparency = if a.enabled then 0.2 else 0.7
-			end
+		local function put(a: NationCard.Action, parent: Instance, order: number, row: boolean)
+			local tile = tileFor(a.key, a.group, parent, order)
+			shown[a.key] = true
+			tile.button.Visible = true
+			tile.button:SetAttribute("Enabled", a.enabled)
+			tile.button.AutoButtonColor = a.enabled
+			tile.title.TextTransparency = if a.enabled then 0 else 0.45
+			-- На телефоне шрифт крупнее (мелкий текст на экране телефона не прочесть); строка — крупнее плитки.
+			tile.title.TextSize = if row or phone then 15 else 13
+			tile.line.TextSize = if phone then 12 else 11
+			tile.line.Text = hintOf(a, f)
+			tile.line.TextColor3 = if a.warn ~= nil
+				then Theme.color("Orange")
+				elseif not a.enabled then Theme.Colors.Alert
+				else Theme.Colors.Muted
+			tile.stroke.Transparency = if a.enabled then 0.2 else 0.7
+			tile.stroke.Thickness = if row then 2 else 1
 		end
+		for k, a in main do
+			put(a, mainList, k, true)
+		end
+		for k, a in more do
+			put(a, moreGrid, k, false)
+		end
+		mainList.Visible = #main > 0
+		moreButton.Visible = #more > 0
+		moreButton.Text = if moreOpen then t("nation.less") else string.format(t("nation.more"), #more)
+		moreGrid.Visible = moreOpen and #more > 0
 		for key, tile in tiles do
 			if not shown[key] then
 				tile.button.Visible = false
@@ -556,11 +574,19 @@ function NationWindow.new(
 		end
 	end)
 
+	Session.connect(moreButton.Activated, function()
+		moreOpen = not moreOpen
+		draw(os.clock())
+	end)
+
 	local function open(id: number)
 		if cs.myNation == nil or id == cs.myNation or cs.nations[id] == nil then
 			return
 		end
 		local fresh = target ~= id or not frame.Visible
+		if target ~= id then
+			moreOpen = false -- §15ь Л10: другая держава — «Ещё» снова свёрнуто
+		end
 		target = id
 		openUntil = os.clock() + cfg.AutoCloseSec
 		frame.Visible = true
@@ -595,6 +621,9 @@ function NationWindow.new(
 		close = closeWindow,
 		isOpen = function(): boolean
 			return frame.Visible
+		end,
+		target = function(): number?
+			return if frame.Visible then target else nil
 		end,
 		update = update,
 		connect = function(l: Links)

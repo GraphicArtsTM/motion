@@ -96,6 +96,27 @@ function NationCard.actions(f: Facts): { Action }
 	return out
 end
 
+-- §15ь Л10: основные действия — сверху карточки (не больше max), остальные — под «Ещё».
+NationCard.Main = table.freeze({ "declare", "front", "peace", "alliance", "trust" } :: { Key })
+
+function NationCard.split(list: { Action }, max: number): ({ Action }, { Action })
+	local main: { Action } = {}
+	local more: { Action } = {}
+	for _, key in NationCard.Main do
+		for _, a in list do
+			if a.key == key and #main < max then
+				table.insert(main, a)
+			end
+		end
+	end
+	for _, a in list do
+		if table.find(main, a) == nil then
+			table.insert(more, a)
+		end
+	end
+	return main, more
+end
+
 -- Действия одной группы (в порядке списка).
 function NationCard.inGroup(list: { Action }, group: Group): { Action }
 	local out: { Action } = {}
