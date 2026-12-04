@@ -13,6 +13,10 @@
 	дальше переносится в два ряда.
 	§15ё телефон (UiScale.isPhone): одна строка ЛЮДИ · АТАКА · ДЕНЬГИ · ВОЙСКА · СТРОЙКА · Арсенал · Магазин;
 	ВОЙСКА и СТРОЙКА — кнопки, нажатие выдвигает над полосой ящик «BarDrawer» с клетками найма или стройки.
+	§15ь Л9 короткая полоса (компьютер): ЛЮДИ · ВОЙСКА ДОМА (сила дома, ниже — в атаках) · ДЕНЬГИ · АТАКА (доли) ·
+	НАЙМ (пехота; другие юниты — когда их открыли казармы) · «Строить»: здания — ящиком над полосой (как на телефоне),
+	выбрал — ящик закрылся; выбрано здание — кнопка «Отмена». Держава — в верхней полосе, Магазин — в меню «≡»,
+	Арсенал — только пока взятый в бой предмет не применён. Заголовки и числа крупнее (CaptionPx, ValuePx).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,7 +25,6 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ClientState = require(Shared:WaitForChild("ClientState"))
 local Config = require(Shared:WaitForChild("Config"))
-local NationColors = require(Shared:WaitForChild("NationColors"))
 local PhoneLayout = require(Shared:WaitForChild("PhoneLayout"))
 local Strings = require(Shared:WaitForChild("Strings"))
 local Types = require(Shared:WaitForChild("Types"))
@@ -79,35 +82,34 @@ export type CommandBar = {
 	armyLabel: TextLabel, -- §15й Й4: «+N» над готовыми войсками
 	drawerOpen: () -> boolean,
 	closeDrawer: () -> (),
-	-- §15ь Л8 экран старта (ПК): СТРОЙКА — одной кнопкой; нажатие разворачивает группу до конца матча.
-	setFolded: (on: boolean) -> (),
 }
 
 local CommandBar = {}
 
-local NATION_W, PEOPLE_W, ATTACK_W, MONEY_W, SHOP_W = 150, 170, 206, 130, 60
+-- §15ь Л9: группы шире под крупные подписи; «Строить» — кнопка BUILD_W.
+local PEOPLE_W, HOME_W, ATTACK_W, MONEY_W, SHOP_W, BUILD_W = 180, 150, 236, 150, 64, 84
 local GAP, PAD = 12, 10
 -- §15ё телефон: группы уже, кнопки ящиков ВОЙСКА и СТРОЙКА, промежутки меньше.
-local PHONE_PEOPLE_W, PHONE_MONEY_W, PHONE_TAB_W, PHONE_SHOP_W, PHONE_GAP = 120, 104, 62, 56, 8
+local PHONE_PEOPLE_W, PHONE_ATTACK_W, PHONE_MONEY_W, PHONE_TAB_W, PHONE_SHOP_W, PHONE_GAP = 120, 206, 104, 62, 56, 8
 local KEY_HIRE = { "Z", "X", "C", "V" }
 local INK = Color3.fromRGB(11, 14, 26) -- Palette Ink
 
-local function caption(parent: Instance, text: string): (TextLabel, TextLabel)
+local function caption(parent: Instance, text: string, size: number): (TextLabel, TextLabel)
 	local row = Instance.new("Frame")
 	row.Name = "Caption"
 	row.BackgroundTransparency = 1
-	row.Size = UDim2.new(1, 0, 0, 15) -- §15ш Ш4: заголовки групп — 12 (было 11)
+	row.Size = UDim2.new(1, 0, 0, size + 3) -- §15ш Ш4: заголовки групп — 12; §15ь Л9: на компьютере — CaptionPx
 	row.LayoutOrder = 0
 	row.Parent = parent
-	local left = MenuKit.label(row, text, 12, Theme.Colors.Muted, true)
-	local right = MenuKit.label(row, "", 12, Theme.Colors.Sky, true)
+	local left = MenuKit.label(row, text, size, Theme.Colors.Muted, true)
+	local right = MenuKit.label(row, "", size, Theme.Colors.Sky, true)
 	right.AnchorPoint = Vector2.new(1, 0)
 	right.Position = UDim2.fromScale(1, 0)
 	right.TextXAlignment = Enum.TextXAlignment.Right
 	return left, right
 end
 
-function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, deps: Deps): CommandBar
+function CommandBar.new(gui: ScreenGui, _cs: ClientState, lang: Strings.Lang, deps: Deps): CommandBar
 	local cfg = Config.Render.CommandBar
 	local phoneCfg = Config.Render.Phone.Hud
 	local slotW, slotH = cfg.SlotW, cfg.SlotH
@@ -155,6 +157,22 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		MenuKit.list(f, 3)
 		sectionW[f] = { pc = width, phone = phoneW or width }
 		return f
+	end
+	-- §15ь Л9: заголовки и крупные числа меняют размер с раскладкой (компьютер — CaptionPx / ValuePx, телефон — как был).
+	local captionRows: { Frame } = {}
+	local captionLabels: { TextLabel } = {}
+	local valueLabels: { TextLabel } = {}
+	local function cap(parent: Instance, text: string): (TextLabel, TextLabel)
+		local left, right = caption(parent, text, cfg.CaptionPx)
+		table.insert(captionRows, left.Parent :: Frame)
+		table.insert(captionLabels, left)
+		table.insert(captionLabels, right)
+		return left, right
+	end
+	local function value(parent: Instance, text: string, color: Color3, order: number): TextLabel
+		local l = MenuKit.label(parent, text, cfg.ValuePx, color, true, order)
+		table.insert(valueLabels, l)
+		return l
 	end
 	local dividers: { Frame } = {}
 	local function divider(order: number): Frame
@@ -210,28 +228,10 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		end)
 	end
 
-	-- 1. Держава.
-	local nation = section("Nation", NATION_W, 1)
-	caption(nation, t("bar.nation"))
-	local nameRow = MenuKit.box(nation, "Name", 1)
-	MenuKit.list(nameRow, 6, true)
-	local swatch = Instance.new("Frame")
-	swatch.Size = UDim2.fromOffset(14, 14)
-	swatch.BorderSizePixel = 0
-	swatch.LayoutOrder = 1
-	swatch.Parent = nameRow
-	MenuKit.corner(swatch, 3)
-	local nameLabel = MenuKit.label(nameRow, "", 15, Theme.Colors.Text, true, 2)
-	nameLabel.AutomaticSize = Enum.AutomaticSize.Y
-	nameLabel.Size = UDim2.fromOffset(NATION_W - 20, 0)
-	nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	local worldLabel = MenuKit.label(nation, "", 13, Theme.Colors.Sky, true, 2)
-	local nationDivider = divider(2)
-
-	-- 2. Люди.
-	local people = section("People", PEOPLE_W, 3, PHONE_PEOPLE_W)
-	local _, growthLabel = caption(people, t("bar.people"))
-	local peopleLabel = MenuKit.label(people, "", 18, Theme.Colors.Text, true, 1)
+	-- 1. Люди.
+	local people = section("People", PEOPLE_W, 1, PHONE_PEOPLE_W)
+	local _, growthLabel = cap(people, t("bar.people"))
+	local peopleLabel = value(people, "", Theme.Colors.Text, 1)
 	local gauge = Instance.new("Frame")
 	gauge.Name = "Gauge"
 	gauge.LayoutOrder = 2
@@ -257,26 +257,45 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 	withTip(people, function(): string
 		return t("bar.peopleTip")
 	end)
+	divider(2)
+
+	-- 2. §15ь Л9 Войска дома: сила дома крупно, ниже — сколько в атаках (без войск — красное «нет войск»).
+	local homeGroup = section("Home", HOME_W, 3)
+	cap(homeGroup, t("bar.home"))
+	local homeLabel = value(homeGroup, "", Theme.Colors.Text, 1)
+	local frontLabel = MenuKit.label(homeGroup, "", 14, Theme.Colors.Muted, false, 2)
+	withTip(homeGroup, function(): string
+		return deps.armyTip()
+	end)
 	divider(4)
 
-	-- 3. Атака: кнопки долей.
-	local attack = section("Attack", ATTACK_W, 5)
-	local _, attackPercent = caption(attack, t("bar.attack"))
+	-- 3. Деньги и нефть.
+	local money = section("Money", MONEY_W, 5, PHONE_MONEY_W)
+	local _, incomeLabel = cap(money, t("bar.money"))
+	local moneyLabel = value(money, "", Theme.Colors.Gold, 1)
+	local oilLabel = MenuKit.label(money, "", 14, Theme.Colors.Muted, false, 2)
+	local moneyDivider = divider(6)
+
+	-- 4. Атака: кнопки долей.
+	local attack = section("Attack", ATTACK_W, 7, PHONE_ATTACK_W)
+	local _, attackPercent = cap(attack, t("bar.attack"))
 	attackPercent.TextColor3 = Theme.Colors.Gold
 	local buttonsRow = MenuKit.box(attack, "Percents", 1)
 	MenuKit.list(buttonsRow, 4, true)
 	type PercentButton = { button: TextButton, value: number }
 	local percentButtons: { PercentButton } = {}
-	local buttonW = (ATTACK_W - 4 * (#cfg.Percents - 1)) // #cfg.Percents
+	local function buttonW(width: number): number
+		return (width - 4 * (#cfg.Percents - 1)) // #cfg.Percents
+	end
 	for k, value in cfg.Percents do
 		local b = Instance.new("TextButton")
 		b.Name = "P" .. math.round(value * 100)
 		b.LayoutOrder = k
-		b.Size = UDim2.fromOffset(buttonW, 24)
+		b.Size = UDim2.fromOffset(buttonW(ATTACK_W), 28)
 		b.BackgroundColor3 = Theme.Colors.Slate
 		b.BorderSizePixel = 0
 		b.FontFace = Theme.FontBold
-		b.TextSize = 13
+		b.TextSize = 15
 		b.TextColor3 = Theme.Colors.Text
 		b.Text = string.format("%d%%", math.round(value * 100))
 		b.Parent = buttonsRow
@@ -289,14 +308,6 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		end)
 		table.insert(percentButtons, { button = b, value = value })
 	end
-	local sendsLabel = MenuKit.label(attack, "", 13, Theme.Colors.Muted, false, 2)
-	divider(6)
-
-	-- 4. Деньги и нефть.
-	local money = section("Money", MONEY_W, 7, PHONE_MONEY_W)
-	local _, incomeLabel = caption(money, t("bar.money"))
-	local moneyLabel = MenuKit.label(money, "", 18, Theme.Colors.Gold, true, 1)
-	local oilLabel = MenuKit.label(money, "", 13, Theme.Colors.Muted, false, 2)
 	-- §15ц Ц5в: на узком экране этот разделитель — линия во всю ширину: дальше вторая строка полосы.
 	local rowBreak = divider(8)
 
@@ -322,7 +333,7 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		b.Parent = parent
 		MenuKit.corner(b, 6)
 		local edge = MenuKit.stroke(b, Theme.Colors.Slate, 2)
-		local price = MenuKit.label(b, "", 11, Theme.Colors.Gold, true) -- §15ш Ш4: было 10
+		local price = MenuKit.label(b, "", 12, Theme.Colors.Gold, true) -- §15ш Ш4: было 10; §15ь Л9: 12
 		price.AnchorPoint = Vector2.new(1, 0)
 		price.Position = UDim2.new(1, -3, 0, 1)
 		price.TextXAlignment = Enum.TextXAlignment.Right
@@ -346,7 +357,7 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		caption2.ZIndex = 3
 		caption2.Parent = b
 		local limit = Instance.new("UITextSizeConstraint")
-		limit.MaxTextSize = 12
+		limit.MaxTextSize = 13 -- §15ь Л9: было 12
 		limit.MinTextSize = 7
 		limit.Parent = caption2
 		return { button = b, icon = nil, price = price, badge = badge, name = caption2, edge = edge }
@@ -415,12 +426,13 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		return root2
 	end
 
-	-- 5. Войска: найм Z / X / C / V; в заголовке справа — «в армии N» (без войск — красное «нет войск»).
-	local hire = section("Hire", 4 * slotW + 3 * 4, 9)
-	local _, armyLabel = caption(hire, t("bar.forces"))
-	withTip(armyLabel.Parent :: Frame, function(): string
-		return deps.armyTip()
-	end)
+	-- 5. Найм Z / X / C / V (§15ь Л9: на компьютере — пехота и то, что открыли казармы; ширина — по числу клеток).
+	local function slotsW(n: number): number
+		return n * slotW + math.max(0, n - 1) * 4
+	end
+	local hire = section("Hire", slotsW(#Types.LandUnits), 9)
+	cap(hire, t("bar.hire"))
+	local hireShown = #Types.LandUnits
 	local hireRow = slotsRow(hire, "Slots")
 	local hireSlots: { Slot } = {}
 	local queueBadges: { TextLabel } = {}
@@ -466,8 +478,10 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		local kind: Types.BuildingKind = raw :: any
 		table.insert(buildKinds, kind)
 	end
-	local build = section("Build", #buildKinds * slotW + (#buildKinds - 1) * 4, 11)
-	caption(build, t("bar.build"))
+	-- §15ь Л9: группа «Build» не на полосе — её ряд клеток живёт в ящике над полосой (кнопка «Строить»).
+	local build = section("Build", slotsW(#buildKinds), 11)
+	build.Visible = false
+	cap(build, t("bar.build"))
 	local buildRow = slotsRow(build, "Slots")
 	local buildSlots: { Slot } = {}
 	for k, kind: Types.BuildingKind in buildKinds do
@@ -500,8 +514,19 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 	local buildDivider = divider(12)
 
 	-- §15ё телефон: ВОЙСКА и СТРОЙКА — кнопки; нажатие выдвигает ящик над полосой с клетками найма или стройки.
-	local function tabTile(name: string, text: string, icon: string, order: number): (TextButton, UIStroke, TextLabel)
+	local function tabTile(
+		name: string,
+		text: string,
+		icon: string,
+		order: number
+	): (TextButton, UIStroke, TextLabel, TextLabel?)
 		local b, slot = MenuKit.tile(root, name, text, phoneContentH, order)
+		local label: TextLabel? = nil
+		for _, d in b:GetChildren() do
+			if d:IsA("TextLabel") and d.Text == text then
+				label = d
+			end
+		end
 		b.Size = UDim2.fromOffset(PHONE_TAB_W, phoneContentH)
 		b.Visible = false
 		slot.Position = UDim2.fromScale(0.5, 0.36)
@@ -513,10 +538,10 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		badge.Position = UDim2.new(1, -4, 0, 2)
 		badge.TextXAlignment = Enum.TextXAlignment.Right
 		badge.TextStrokeTransparency = 0.3
-		return b, edge, badge
+		return b, edge, badge, label
 	end
 	local troopsTab, troopsEdge, troopsBadge = tabTile("TroopsTab", t("bar.forces"), "army", 9)
-	local buildTab, buildEdge = tabTile("BuildTab", t("bar.build"), "build", 11)
+	local buildTab, buildEdge, _, buildCaption = tabTile("BuildTab", t("bar.buildButton"), "build", 11)
 
 	local drawer = Instance.new("Frame")
 	drawer.Name = "BarDrawer"
@@ -561,14 +586,12 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 	type DrawerKind = "hire" | "build"
 	local drawerOpen: DrawerKind? = nil
 	local phone = false
-	local buildFolded = false -- §15ь Л8: экран старта на ПК — стройка свёрнута в кнопку СТРОЙКА
-	local buildUnfolded = false -- игрок развернул её сам — больше не сворачиваем
-	local unfoldBuild: () -> () = function() end
 
 	-- 7. Арсенал (§15л ч.6): значок взятого в бой предмета; применён — притушен.
 	local arsenalButton, arsenalSlot = MenuKit.tile(root, "Arsenal", t("bar.arsenal"), contentH, 13)
 	arsenalButton.Size = UDim2.fromOffset(SHOP_W, contentH)
 	arsenalButton.Visible = false
+	local arsenalShown = false
 	local arsenalIcons: { [string]: Frame } = {}
 	for key, icon in deps.arsenal.icons do
 		local f = MenuKit.icon(arsenalSlot, icon, 3)
@@ -588,13 +611,13 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 	-- §15ё ящик: ряд клеток переезжает из своей группы в ящик и обратно.
 	local function placeRows()
 		hireRow.Parent = if phone and drawerOpen == "hire" then drawerRows else hire
-		buildRow.Parent = if phone and drawerOpen == "build" then drawerRows else build
-		drawer.Visible = phone and drawerOpen ~= nil and root.Visible
+		buildRow.Parent = if drawerOpen == "build" then drawerRows else build -- §15ь Л9: и на компьютере
+		drawer.Visible = drawerOpen ~= nil and root.Visible
 		troopsEdge.Color = if drawerOpen == "hire" then Theme.Colors.Gold else Theme.Colors.PanelBorder
 		buildEdge.Color = if drawerOpen == "build" then Theme.Colors.Gold else Theme.Colors.PanelBorder
 		local slots = if drawerOpen == "build" then #buildKinds else #Types.LandUnits
 		local wide = slots * slotW + (slots - 1) * 4 + 16
-		local avail = UiScale.size(gui).X - 2 * phoneCfg.Edge
+		local avail = UiScale.size(gui).X - (if phone then 2 * phoneCfg.Edge else 24)
 		drawerScale.Scale = math.clamp(avail / wide, cfg.MinScale, 1)
 	end
 	local function setDrawer(which: DrawerKind?)
@@ -605,10 +628,6 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		setDrawer(if drawerOpen == "hire" then nil else "hire")
 	end)
 	Session.connect(buildTab.Activated, function()
-		if not phone and buildFolded then
-			unfoldBuild() -- §15ь Л8: на ПК кнопка разворачивает группу (ящик — только на телефоне)
-			return
-		end
 		-- §15ё: выбрано здание (ждём нажатия на карту) — кнопка отменяет выбор (на телефоне нет Esc).
 		local selected: Types.BuildingKind? = deps.build.selected()
 		if drawerOpen == nil and selected ~= nil then
@@ -617,48 +636,27 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		end
 		setDrawer(if drawerOpen == "build" then nil else "build")
 	end)
-	local buildCaption: TextLabel? = nil
-	for _, d in buildTab:GetChildren() do
-		if d:IsA("TextLabel") and d.Text == t("bar.build") then
-			buildCaption = d
-		end
-	end
 	Session.connect(drawerClose.Activated, function()
 		setDrawer(nil)
 	end)
 	-- Выбрали здание — ящик закрывается: дальше нажатие на карту.
 	for _, s in buildSlots do
 		Session.connect(s.button.Activated, function()
-			if phone then
-				setDrawer(nil)
-			end
+			setDrawer(nil)
 		end)
 	end
 
 	-- Ширина: всё в один ряд, ужимаем до MinScale; дальше (и на узком экране) — две строки (PhoneLayout.bar).
-	local natural = NATION_W
-		+ PEOPLE_W
-		+ ATTACK_W
-		+ MONEY_W
-		+ (4 * slotW + 12)
-		+ (#buildKinds * slotW + (#buildKinds - 1) * 4)
-		+ 2 * SHOP_W -- арсенал и магазин
-		+ GAP
-		+ 6 -- шесть разделителей по 1 px
-		+ 12 * GAP
-		+ 2 * PAD
-		+ 4
-	-- §15ц Ц5в: нижняя строка на узком экране — войска, стройка, арсенал, магазин.
-	local second = (4 * slotW + 12)
-		+ (#buildKinds * slotW + (#buildKinds - 1) * 4)
-		+ 2 * SHOP_W
-		+ 2 -- два разделителя
-		+ 4 * GAP
-		+ 2 * PAD
-		+ 4
-	-- §15ё телефон: одна строка без державы; войска и стройка — в ящиках.
+	-- §15ь Л9: ЛЮДИ · ДОМА · ДЕНЬГИ · АТАКА | НАЙМ · «Строить» · Арсенал (если есть); разделители по 1 px.
+	local function pcWidths(): (number, number)
+		local first = PEOPLE_W + HOME_W + MONEY_W + ATTACK_W + 3 + 6 * GAP
+		local second = slotsW(hireShown) + BUILD_W + 1 + 2 * GAP + (if arsenalShown then SHOP_W + GAP else 0)
+		local natural = first + 1 + 2 * GAP + second + 2 * PAD + 4
+		return natural, math.max(first, second) + 2 * PAD + 4
+	end
+	-- §15ё телефон: одна строка ЛЮДИ · АТАКА · ДЕНЬГИ; войска и стройка — в ящиках.
 	local naturalPhone = PHONE_PEOPLE_W
-		+ ATTACK_W
+		+ PHONE_ATTACK_W
 		+ PHONE_MONEY_W
 		+ 2 * PHONE_TAB_W
 		+ 2 * PHONE_SHOP_W
@@ -682,19 +680,28 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		for _, d in dividers do
 			d.Size = UDim2.fromOffset(1, contentH - 8)
 		end
-		nation.Visible = not p
-		nationDivider.Visible = not p
+		-- §15ь Л9: заголовки и числа — крупнее на компьютере; телефон — как был.
+		local capPx = if p then 12 else cfg.CaptionPx
+		for _, row in captionRows do
+			row.Size = UDim2.new(1, 0, 0, capPx + 3)
+		end
+		for _, l in captionLabels do
+			l.TextSize = capPx
+		end
+		for _, l in valueLabels do
+			l.TextSize = if p then 18 else cfg.ValuePx
+		end
+		-- Телефон: ЛЮДИ · АТАКА · ДЕНЬГИ (войск дома нет — счётчик на кнопке ВОЙСКА), компьютер: ЛЮДИ · ДОМА · ДЕНЬГИ · АТАКА.
+		homeGroup.Visible = not p
+		moneyDivider.Visible = not p
+		attack.LayoutOrder = if p then 3 else 7
 		hire.Visible = not p
 		hireDivider.Visible = not p
-		build.Visible = not p
-		buildDivider.Visible = not p
+		buildDivider.Visible = false
 		troopsTab.Visible = p
-		buildTab.Visible = p
-		if not p and buildFolded then
-			build.Visible = false
-			buildTab.Visible = true
-			buildTab.Size = UDim2.fromOffset(PHONE_TAB_W, contentH)
-		end
+		buildTab.Visible = true
+		buildTab.Size = UDim2.fromOffset(if p then PHONE_TAB_W else BUILD_W, contentH)
+		shopButton.Visible = p -- §15ь Л9: на компьютере Магазин — в меню «≡»
 		-- Клавиша в уголке клетки на телефоне не нужна.
 		for _, s in hireSlots do
 			s.badge.Visible = not p
@@ -702,16 +709,16 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		for k, s in buildSlots do
 			s.badge.Visible = not p and k <= 10
 		end
-		sendsLabel.Visible = not p
 		for _, pb in percentButtons do
-			pb.button.Size = UDim2.fromOffset(buttonW, if p then contentH - 18 else 24)
-			pb.button.TextSize = if p then 14 else 13
+			pb.button.Size =
+				UDim2.fromOffset(buttonW(if p then PHONE_ATTACK_W else ATTACK_W), if p then contentH - 18 else 28)
+			pb.button.TextSize = if p then 14 else 15
 		end
 		local sw = if p then PHONE_SHOP_W else SHOP_W
 		arsenalButton.Size = UDim2.fromOffset(sw, contentH)
 		shopButton.Size = UDim2.fromOffset(sw, contentH)
 		root.Position = UDim2.new(0.5, 0, 1, -(if p then phoneCfg.BarBottom else cfg.BottomPx))
-		if not p then
+		if not p and drawerOpen == "hire" then
 			drawerOpen = nil
 		end
 		placeRows()
@@ -731,38 +738,16 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 			return
 		end
 		local narrow = PhoneLayout.narrow(size.X, RunService:IsStudio() and Config.Dev.PhoneLayout)
-		-- §15ь Л8: стройка свёрнута — вместо клеток одна кнопка.
-		local buildW = #buildKinds * slotW + (#buildKinds - 1) * 4
-		local fold = if buildFolded then PHONE_TAB_W - buildW else 0
-		local layout = PhoneLayout.bar(natural + fold, second + fold, size.X - 24, narrow)
+		local natural, second = pcWidths()
+		local layout = PhoneLayout.bar(natural, second, size.X - 24, narrow)
 		scale.Scale = layout.scale
 		root.Size = UDim2.fromOffset(layout.width, 0)
 		-- Две строки: разделитель после «Деньги» — линия во всю ширину (перенос), одна — обычная черта.
 		rowBreak.Size = if layout.rows == 2 then UDim2.new(1, 0, 0, 1) else UDim2.fromOffset(1, contentH - 8)
 	end
+	applyMode(false)
 	UiScale.onResize(gui, fit)
 	fit()
-	local function setFolded(on: boolean)
-		local want = on and not buildUnfolded
-		if want ~= buildFolded then
-			buildFolded = want
-			applyMode(phone)
-			fit()
-		end
-	end
-	unfoldBuild = function()
-		setFolded(false)
-		buildUnfolded = true
-	end
-
-	local function myColor(): Color3
-		local ci = if cs.myNation ~= nil then ClientState.colorIndexOf(cs, cs.myNation) else 0
-		if ci >= 1 then
-			local c = NationColors.Colors[ci]
-			return Color3.fromRGB(c.r, c.g, c.b)
-		end
-		return Theme.Colors.Sky
-	end
 
 	local nextAt = 0
 	local function update(now: number)
@@ -776,7 +761,13 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 			placeRows()
 		end
 		local item, used = deps.arsenal.info()
-		arsenalButton.Visible = item ~= nil
+		-- §15ь Л9: на компьютере Арсенал — только пока взятый в бой предмет не применён.
+		local showArsenal = item ~= nil and (phone or not used)
+		arsenalButton.Visible = showArsenal
+		if showArsenal ~= arsenalShown then
+			arsenalShown = showArsenal
+			fit()
+		end
 		for key, f in arsenalIcons do
 			f.Visible = key == item
 		end
@@ -809,12 +800,6 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		end
 		nextAt = now + cfg.RefreshSec
 
-		local color = myColor()
-		local me = if cs.myNation ~= nil then cs.nations[cs.myNation] else nil
-		swatch.BackgroundColor3 = color
-		nameLabel.Text = if me == nil then "" elseif lang == "en" then me.nameEn else me.name
-		worldLabel.Text = string.format(t("bar.world"), v.land)
-
 		peopleLabel.Text = Strings.formatInt(v.people) .. " / " .. Strings.formatInt(v.maxPeople)
 		growthLabel.Text = signed(v.growth)
 		growthLabel.TextColor3 = if v.growth >= 0 then Theme.Colors.Sky else Theme.Colors.Alert
@@ -827,15 +812,13 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 			else Theme.Colors.Muted
 
 		local pct = deps.percent()
-		local sends = Strings.formatInt(math.floor(v.people * pct))
-		-- §15ё телефон: «пошлёт N» — в заголовке группы (строки под кнопками нет).
-		attackPercent.Text = string.format("%d%%", math.round(pct * 100)) .. (if phone then " · " .. sends else "")
+		-- §15ь Л9: «пошлёт N» нет — что получится, пишется у цели (OrderPreview).
+		attackPercent.Text = string.format("%d%%", math.round(pct * 100))
 		for _, pb in percentButtons do
 			local active = math.abs(pb.value - pct) < 0.001
 			pb.button.BackgroundColor3 = if active then Theme.Colors.Gold else Theme.Colors.Slate
 			pb.button.TextColor3 = if active then INK else Theme.Colors.Text
 		end
-		sendsLabel.Text = string.format(t("bar.sends"), sends)
 
 		moneyLabel.Text = "$" .. Strings.formatInt(v.money)
 		incomeLabel.Text = signed(v.income)
@@ -844,18 +827,21 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 
 		local home, front = deps.army()
 		local total = math.floor(home + front)
-		armyLabel.Text = if total >= 1 then string.format(t("bar.army"), Strings.formatInt(total)) else t("bar.noArmy")
-		armyLabel.TextColor3 = if total >= 1 then Theme.Colors.Sky else Theme.Colors.Alert
+		local armyText = if total >= 1 then string.format(t("bar.army"), Strings.formatInt(total)) else t("bar.noArmy")
+		local armyColor = if total >= 1 then Theme.Colors.Sky else Theme.Colors.Alert
+		-- §15ь Л9: ВОЙСКА ДОМА — сила дома крупно; ниже — в атаках (или красное «нет войск»).
+		homeLabel.Text = Strings.formatInt(math.floor(home))
+		homeLabel.TextColor3 = if home >= 1 then Theme.Colors.Text else Theme.Colors.Alert
+		frontLabel.Text = if total < 1
+			then t("bar.noArmy")
+			else string.format(t("bar.inAttacks"), Strings.formatInt(math.floor(front)))
+		frontLabel.TextColor3 = if total < 1 then Theme.Colors.Alert else Theme.Colors.Muted
 		troopsBadge.Text = if total >= 1 then Strings.formatInt(total) else "0"
-		troopsBadge.TextColor3 = armyLabel.TextColor3
+		troopsBadge.TextColor3 = armyColor
 		drawerTitle.Text = if drawerOpen == "build"
 			then t("bar.build")
-			else string.format(
-				'%s   <font color="#%s">%s</font>',
-				t("bar.forces"),
-				armyLabel.TextColor3:ToHex(),
-				armyLabel.Text
-			)
+			else string.format('%s   <font color="#%s">%s</font>', t("bar.forces"), armyColor:ToHex(), armyText)
+		local shown = 0
 		for k, s in hireSlots do
 			local info = deps.hireInfo(k)
 			-- §15ш Ш2: причина замка — на клетке (на телефоне подсказки по наведению нет).
@@ -865,11 +851,23 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 				else "$" .. Strings.formatInt(info.cost)
 			queueBadges[k].Text = if info.queued > 0 then string.format(t("bar.queued"), info.queued) else ""
 			dim(s, not info.affordable)
+			-- §15ь Л9: на компьютере — пехота и открытые казармами юниты (клавиши работают всегда).
+			local open = k == 1 or (info.needLevel == nil and info.pathLevel == nil) or info.queued > 0
+			s.button.Visible = phone or open
+			if s.button.Visible then
+				shown += 1
+			end
+		end
+		if not phone and shown ~= hireShown then
+			hireShown = shown
+			hire.Size = UDim2.fromOffset(slotsW(shown), contentH)
+			sectionW[hire].pc = slotsW(shown)
+			fit()
 		end
 		local selected = deps.build.selected()
 		local cap = buildCaption
 		if cap ~= nil then
-			cap.Text = if selected ~= nil and drawerOpen == nil then t("bar.cancelBuild") else t("bar.build")
+			cap.Text = if selected ~= nil and drawerOpen == nil then t("bar.cancelBuild") else t("bar.buildButton")
 			cap.TextColor3 = if selected ~= nil and drawerOpen == nil then Theme.Colors.Alert else Theme.Colors.Text
 		end
 		for k, s in buildSlots do
@@ -895,7 +893,7 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		end,
 		drawer = drawer,
 		moneyLabel = moneyLabel,
-		armyLabel = armyLabel,
+		armyLabel = homeLabel, -- §15ь Л9: «+N» — над войсками дома
 		drawerOpen = function(): boolean
 			return drawer.Visible
 		end,
@@ -904,7 +902,6 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 				setDrawer(nil)
 			end
 		end,
-		setFolded = setFolded,
 	}
 end
 

@@ -1950,7 +1950,7 @@ local TABLE: { [string]: Entry } = {
 		en = "10 buildings, each with one role: Factory — money, Barracks — hiring, Housing — people, City — supply and stability, plus Oil rig, Fort, Port, Airfield, AA, Silo.",
 	},
 	["handbook.buildings.how"] = {
-		ru = "Выберите здание в СТРОЙКЕ внизу (клавиши 1–9, 0) → нажмите свою землю. То же здание рядом со своим — улучшение; нажмите своё здание — что оно делает и снос.",
+		ru = "Нажмите «СТРОИТЬ» внизу и выберите здание (клавиши 1–9, 0) → нажмите свою землю. То же здание рядом со своим — улучшение; нажмите своё здание — что оно делает и снос.",
 		en = "Pick a building in BUILD below (keys 1–9, 0) → tap your land. The same building next to your own upgrades it; tap your building to see what it does or demolish it.",
 	},
 	["handbook.buildings.defense"] = {
@@ -2536,16 +2536,18 @@ local TABLE: { [string]: Entry } = {
 	["menu.help"] = { ru = "Как играть", en = "How to play" },
 
 	-- §15л ч.2 Командная полоса матча
-	["bar.world"] = { ru = "%.1f%% мира", en = "%.1f%% of the world" },
 	["bar.people"] = { ru = "ЛЮДИ", en = "PEOPLE" },
 	["bar.attack"] = { ru = "АТАКА", en = "ATTACK" },
-	["bar.sends"] = { ru = "пошлёт %s людей", en = "sends %s people" },
 	["bar.money"] = { ru = "ДЕНЬГИ", en = "MONEY" },
 	["bar.oil"] = { ru = "нефть %s", en = "oil %s" },
 	["bar.hire"] = { ru = "НАЙМ", en = "RECRUIT" },
 	["bar.build"] = { ru = "СТРОЙКА", en = "BUILD" },
 	["bar.cancelBuild"] = { ru = "ОТМЕНА", en = "CANCEL" }, -- §15ё: телефон — выбрано здание, кнопка СТРОЙКА отменяет
 	["bar.shop"] = { ru = "МАГАЗИН", en = "SHOP" },
+	-- §15ь Л9 короткая полоса: войска дома, «в атаках», кнопка «Строить» (здания — ящиком над полосой)
+	["bar.home"] = { ru = "ВОЙСКА ДОМА", en = "TROOPS HOME" },
+	["bar.inAttacks"] = { ru = "в атаках %s", en = "attacking %s" },
+	["bar.buildButton"] = { ru = "СТРОИТЬ", en = "BUILD" },
 	["bar.queued"] = { ru = "+%d", en = "+%d" },
 	["build.locked"] = { ru = "Нужна технология (Y)", en = "Needs a technology (Y)" },
 	["bar.attackTip"] = {
@@ -2558,7 +2560,6 @@ local TABLE: { [string]: Entry } = {
 	},
 
 	-- §15ц Ц3 Экран матча: группы полосы, короткие названия, кнопки у мини-карты, пауза
-	["bar.nation"] = { ru = "ДЕРЖАВА", en = "NATION" },
 	["bar.forces"] = { ru = "ВОЙСКА", en = "TROOPS" },
 	["bar.army"] = { ru = "в армии %s", en = "army %s" },
 	["bar.noArmy"] = { ru = "нет войск", en = "no troops" },
@@ -3492,12 +3493,12 @@ local TABLE: { [string]: Entry } = {
 		en = "Pick a share in ATTACK below, then tap grey neutral land — best towards one of the 🎯 cities in gold rings. Triple your land.",
 	},
 	["tutorial.hint.hire"] = {
-		ru = "Наймите пехоту: клетка «Пехота» в группе ВОЙСКА внизу (клавиша Z). Войска нужны для атак и обороны.",
-		en = "Hire infantry: the Infantry slot in the TROOPS group below (key Z). Troops attack and defend.",
+		ru = "Наймите пехоту: клетка «Пехота» в группе НАЙМ внизу (клавиша Z). Войска нужны для атак и обороны.",
+		en = "Hire infantry: the Infantry slot in the RECRUIT group below (key Z). Troops attack and defend.",
 	},
 	["tutorial.hint.build"] = {
-		ru = "Выберите здание в группе СТРОЙКА (клавиши 1–0) и нажмите на свою землю: зелёный значок — можно. С телефона — ещё касание или «✔ Строить».",
-		en = "Pick a building in the BUILD group (keys 1–0) and tap your land: green means OK. On a phone — tap again or «✔ Build».",
+		ru = "Нажмите «СТРОИТЬ» внизу и выберите здание (клавиши 1–0), потом нажмите на свою землю: зелёный значок — можно. С телефона — ещё касание или «✔ Строить».",
+		en = "Press BUILD below and pick a building (keys 1–0), then tap your land: green means OK. On a phone — tap again or «✔ Build».",
 	},
 	["tutorial.hint.city"] = {
 		ru = "Выберите первый город 🎯: у моря — путь к порту, в глубине — снабжение фронтов. Кнопка под ним подскажет шаг. Город берут только войска.",
@@ -3524,6 +3525,13 @@ local TABLE: { [string]: Entry } = {
 		ru = "ПЛАН: СУША\nгород снабжает фронты в %d клетках: отсюда следующий фронт",
 		en = "PLAN: LAND\nthe city supplies fronts within %d cells: your next front starts here",
 	},
+	-- §15ь Л9: приказ у цели.
+	["order.expand"] = { ru = "Расширение · %s %s", en = "Expansion · %s %s" },
+	["order.people.one"] = { ru = "человек", en = "person" },
+	["order.people.few"] = { ru = "человека", en = "people" },
+	["order.people.many"] = { ru = "человек", en = "people" },
+	["order.cityShort"] = { ru = "%s / %s силы · не хватает %s", en = "%s / %s strength · %s short" },
+	["order.cityEnough"] = { ru = "%s / %s силы · хватит", en = "%s / %s strength · enough" },
 	["target.capital"] = { ru = "⭐ Ваша столица", en = "⭐ Your capital" }, -- §15ь Л8
 	["target.next"] = { ru = "→ Дальше: %s", en = "→ Next: %s" },
 	["target.plan.port"] = { ru = "⚓ Построить порт", en = "⚓ Build a port" },

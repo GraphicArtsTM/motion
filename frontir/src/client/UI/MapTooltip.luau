@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AttackPreview = require(Shared:WaitForChild("AttackPreview"))
+local OrderPreview = require(Shared:WaitForChild("OrderPreview"))
 local ClientState = require(Shared:WaitForChild("ClientState"))
 local Config = require(Shared:WaitForChild("Config"))
 local FrontForecast = require(Shared:WaitForChild("FrontForecast"))
@@ -603,6 +604,8 @@ function MapTooltip.new(
 		if where ~= "" then
 			head ..= string.format(' <font color="%s">· %s</font>', muted, where)
 		end
+		local top = head
+		local orderLine: string? = nil
 		-- §15ь Л6: выбор старта — честно (сколько выбрано и сколько встанет после) и ориентиры точки.
 		if cs.phase == "Pick" and Config.Terrain[t].borderPassable then
 			if owner ~= 0 then
@@ -685,29 +688,15 @@ function MapTooltip.new(
 		elseif overSea(cell) then
 			action = string.format('<font color="%s">%s</font>', sky, Strings.get("tip.boat", lang))
 		elseif owner == 0 then
-			local text = string.format(
-				'<font color="%s">%s</font>',
-				gold,
-				string.format(Strings.get("tip.expand", lang), short(mine.people * percent))
-			)
-			-- §15ъ: ничейный город люди не берут — нужно войско в атаке не слабее гарнизона (у повстанцев — больше).
+			-- §15ь Л9: что получится — первой строкой: «Расширение · N человек» или «X / Y силы · хватит / не хватает Z».
+			local need: number? = nil
 			if isCityCell(cell) then
 				local rebel = cs.rebelSet[MapDataModule.getProvince(map, cell)] == true
-				local garrison = if rebel then Config.Stability.RebelGarrison else Config.Combat.NeutralCityGarrison
-				local home = 0
-				if cs.myForces ~= nil then
-					for _, k in cs.myForces.kinds do
-						home += k.home
-					end
-				end
-				local send = home * percent
-				local enough = send >= garrison
-				local line = if enough
-					then string.format(Strings.get("tip.cityTake", lang), short(send), short(garrison))
-					else string.format(Strings.get("tip.cityNeedArmy", lang), short(garrison), short(send))
-				text ..= string.format('\n<font color="%s">%s</font>', if enough then gold else alert, line)
+				need = if rebel then Config.Stability.RebelGarrison else Config.Combat.NeutralCityGarrison
 			end
-			action = text
+			local o = OrderPreview.compute(OrderPreview.fromClient(cs, mine.people, percent, need), lang)
+			local color = if o.tone == "good" then hex(Theme.color("Lime")) elseif o.tone == "bad" then alert else gold
+			orderLine = string.format('<b><font color="%s">%s</font></b>', color, o.text)
 		else
 			action = string.format('<font color="%s">%s</font>', alert, Strings.get("tip.attack", lang))
 		end
@@ -725,6 +714,9 @@ function MapTooltip.new(
 					action ..= "\n" .. via
 				end
 			end
+		end
+		if orderLine ~= nil then
+			return top .. "\n" .. orderLine .. string.sub(head, #top + 1)
 		end
 		return if action ~= nil then head .. "\n" .. action else head
 	end

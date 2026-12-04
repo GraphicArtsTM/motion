@@ -509,9 +509,13 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   `m.firstTask`; город следует за выбором в `stepTasks`, взятый вариант — в `stepTargets`); ничьи города задач —
   `FirstTarget.reachable` (`Tasks.City.Reach`), `taskFacts` — только когда `simTime ≥ nextAt`. `targetTaken.next` →
   кольцо «Дальше» в `UI/TargetGuide`. Экран старта — чистый `Opening.active / frame` (`Config.Opening`), в
-  `Main.client` — `openingTick` (`setFolded` у `CommanderPanel`, `MapButtons`, `CommandBar`; `hints.setMuted`;
+  `Main.client` — `openingTick` (`setFolded` у `CommanderPanel`, `MapButtons`; `hints.setMuted`;
   `HudFocus.pick(..., { opening })`; камера). Новая группа HUD, которая на старте мешает, — свернуть так же в
   `openingTick`; новая карточка, нужная на старте, — в `Config.Opening.Cards`.
+- §15ь Л9 короткая полоса: `CommandBar` на ПК — People · Home · Money · Attack · Hire · кнопка `BuildTab` («СТРОИТЬ»);
+  клетки зданий — ящиком `BarDrawer` и на ПК (ставит `aboveBar`), лишние юниты найма скрыты до казарм, Магазин — в «≡»,
+  размеры — `Render.CommandBar.CaptionPx / ValuePx`. Приказ у цели — чистый `OrderPreview` (`compute`, `fromClient`):
+  первая строка `MapTooltip` на ничьей земле и надпись `FeedbackLayer.sent(..., order)` из `onSent` в `Main.client`.
 
 ## Звук и музыка (этап 10б)
 - Файлы звуков генерирует `tools/sfx_gen` (`tools/lib/Synth`, `tools/lib/SoundBank`) в `assets/audio`; в игру —

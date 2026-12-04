@@ -36,6 +36,7 @@ local AudioCues = require(Shared:WaitForChild("AudioCues"))
 local Config = require(Shared:WaitForChild("Config"))
 local HudFocus = require(Shared:WaitForChild("HudFocus"))
 local Opening = require(Shared:WaitForChild("Opening"))
+local OrderPreview = require(Shared:WaitForChild("OrderPreview"))
 local Flood = require(Shared:WaitForChild("Flood"))
 local MapDataModule = require(Shared:WaitForChild("MapData"))
 local Types = require(Shared:WaitForChild("Types"))
@@ -1283,7 +1284,18 @@ local function runSession(mapId: string, resync: boolean)
 	onSent = function(cell: number, percent: number)
 		targetGuide.onAttack() -- §15ь Л5
 		local v = hud.values()
-		feedback.sent(cell, percent, if v ~= nil then v.people else 0)
+		local people = if v ~= nil then v.people else 0
+		-- §15ь Л9: на ничью землю — у цели то, что получится (город — хватит ли силы).
+		local order: OrderPreview.Preview? = nil
+		if ClientState.ownerAt(cs, cell) == 0 then
+			local need: number? = nil
+			if table.find(cs.cities, cell) ~= nil then
+				local rebel = cs.rebelSet[MapDataModule.getProvince(map, cell)] == true
+				need = if rebel then Config.Stability.RebelGarrison else Config.Combat.NeutralCityGarrison
+			end
+			order = OrderPreview.compute(OrderPreview.fromClient(cs, people, percent, need), lang)
+		end
+		feedback.sent(cell, percent, people, order)
 	end
 	closeBarDrawer = commandBar.closeDrawer
 
@@ -1606,6 +1618,8 @@ local function runSession(mapId: string, resync: boolean)
 		at("BuildMenu", Vector2.new(0.5, 1), UDim.new(0.5, 0), 0)
 		at("BuildConfirm", Vector2.new(0.5, 1), UDim.new(0.5, 0), 0) -- §15ъ: планшет — «✓ Построить здесь»
 		at("Phrases", Vector2.new(0.5, 1), UDim.new(0.5, 0), 0)
+		-- §15ь Л9: ряд зданий («Строить») — ящиком прямо над полосой, как на телефоне.
+		commandBar.drawer.Position = UDim2.new(0.5, 0, 1, -off)
 		at("BuildingInfoPanel", Vector2.new(0.5, 1), UDim.new(0.5, 0), 0)
 		at("AirPanel", Vector2.new(0.5, 1), UDim.new(0.5, 0), 0)
 		at("NavalPanel", Vector2.new(0.5, 1), UDim.new(0.5, 0), 0)
@@ -1944,7 +1958,6 @@ local function runSession(mapId: string, resync: boolean)
 			openingOn = on
 			commanderPanel.setFolded(on)
 			mapButtons.setFolded(on)
-			commandBar.setFolded(on)
 			hints.setMuted(on)
 			aboveBar() -- полоса и кнопки у мини-карты стали другого размера
 		end

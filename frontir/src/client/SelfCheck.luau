@@ -290,12 +290,16 @@ local function run()
 
 		-- 1а. Экран матча (§15ц Ц3–Ц5).
 		local hud = c.hud
-		step("полоса: шесть групп с заголовками", function(): (boolean?, string?)
+		step("полоса: группы с заголовками", function(): (boolean?, string?)
 			local bar = hud:FindFirstChild("CommandBar")
 			if bar == nil or not bar:IsA("GuiObject") or not shown(bar) then
 				return false, "полосы нет на экране"
 			end
-			for _, group in { "Nation", "People", "Attack", "Money", "Hire", "Build" } do
+			-- §15ь Л9: короткая полоса; на телефоне войск дома и найма нет (ящики ВОЙСКА / СТРОЙКА).
+			local groups: { string } = if UiScale.isPhone(hud)
+				then { "People", "Attack", "Money" }
+				else { "People", "Home", "Money", "Attack", "Hire" }
+			for _, group in groups do
 				local g = bar:FindFirstChild(group)
 				local caption = if g ~= nil then g:FindFirstChild("Caption") else nil
 				if caption == nil then

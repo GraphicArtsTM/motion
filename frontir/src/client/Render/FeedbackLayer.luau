@@ -16,6 +16,7 @@ local CameraMath = require(Shared:WaitForChild("CameraMath"))
 local ClientState = require(Shared:WaitForChild("ClientState"))
 local Config = require(Shared:WaitForChild("Config"))
 local FeedbackFx = require(Shared:WaitForChild("FeedbackFx"))
+local OrderPreview = require(Shared:WaitForChild("OrderPreview"))
 local NationColors = require(Shared:WaitForChild("NationColors"))
 local RenderBudget = require(Shared:WaitForChild("RenderBudget"))
 local StrikeFx = require(Shared:WaitForChild("StrikeFx"))
@@ -37,7 +38,7 @@ export type Deps = {
 }
 
 export type FeedbackLayer = {
-	sent: (cell: number, percent: number, people: number) -> (), -- нажатие атаки
+	sent: (cell: number, percent: number, people: number, order: OrderPreview.Preview?) -> (), -- нажатие атаки (§15ь Л9: order — приказ у цели)
 	onEvents: (events: { any }) -> (),
 	onSnapshot: () -> (),
 	onDelta: (cells: { number }) -> (),
@@ -102,7 +103,8 @@ function FeedbackLayer.new(
 		l.TextSize = size
 		l.TextColor3 = color
 		l.TextStrokeTransparency = 0.25
-		l.Size = UDim2.fromOffset(180, size + 4)
+		l.Size = UDim2.fromOffset(0, size + 4)
+		l.AutomaticSize = Enum.AutomaticSize.X -- §15ь Л9: строка приказа длиннее «→ N»
 		l.ZIndex = 46
 		l.Text = text
 		l.Parent = canvas
@@ -388,7 +390,16 @@ function FeedbackLayer.new(
 	end
 
 	return {
-		sent = function(cell: number, percent: number, people: number)
+		sent = function(cell: number, percent: number, people: number, order: OrderPreview.Preview?)
+			-- §15ь Л9: приказ на ничью землю — у цели то, что получится («Расширение · N человек», «X / Y силы · …»).
+			if order ~= nil then
+				local color = if order.tone == "good"
+					then Theme.color("Lime")
+					elseif order.tone == "bad" then Theme.Colors.Alert
+					else Theme.color("White")
+				floatText(cell, order.text, color, cfg.OrderPx, cfg.OrderSec)
+				return
+			end
 			local n = FeedbackFx.sent(people, percent)
 			if n > 0 then
 				floatText(cell, "→ " .. Strings.formatInt(n), Theme.color("White"), cfg.SentPx, cfg.SentFloatSec)
