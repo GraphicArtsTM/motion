@@ -195,6 +195,70 @@ T.describe("Первый город — выбор (§15ь Л7)", function()
 	end)
 end)
 
+T.describe("Задача на город = первый город (§15ь Л8)", function()
+	local function runSec(m: MatchSim.Match, sec: number): { any }
+		local out: { any } = {}
+		for _ = 1, math.ceil(sec / m.speed * Config.Sim.TickRate) do
+			MatchSim.step(m, DT)
+			for _, e in MatchSim.takeEvents(m) do
+				table.insert(out, e)
+			end
+		end
+		return out
+	end
+
+	T.it(
+		"задача выдаётся с вариантами, на ближайший; сменил выбор — город задачи тот же, что выбран",
+		function()
+			local m, me = playing(96)
+			untilChoice(m)
+			runSec(m, Config.Tasks.CheckSec + 0.5)
+			local opts = m.firstOptions[me] :: { FirstTarget.Option }
+			local task = m.tasks[me].task :: any
+			T.expect(task ~= nil and task.kind == "City" and task.first == true).toBe(true)
+			T.expect(task.cell).toBe(opts[1].cell)
+			T.expect(m.simTime < Config.Tasks.FirstSec).toBe(true) -- не ждали FirstSec
+			if #opts >= 2 then
+				T.expect((MatchSim.applyIntent(m, me, { kind = "firstChoice", cell = opts[2].cell }))).toBe(true)
+				runSec(m, Config.Tasks.CheckSec + 0.5)
+				T.expect((m.tasks[me].task :: any).cell).toBe(opts[2].cell)
+			end
+		end
+	)
+
+	T.it(
+		"взял другой из двух — задача выполнена на нём; «дальше» — следующий ничей город",
+		function()
+			local m, me = playing(97)
+			untilChoice(m)
+			runSec(m, Config.Tasks.CheckSec + 0.5)
+			local opts = m.firstOptions[me] :: { FirstTarget.Option }
+			local other = opts[#opts].cell
+			if #opts >= 2 then
+				MatchSim.applyIntent(m, me, { kind = "firstChoice", cell = opts[1].cell })
+			end
+			Grid.setOwner(m.grid, other, me)
+			local events = runSec(m, Config.Tasks.CheckSec + 0.5)
+			local done, taken = nil, nil
+			for _, e in events do
+				if e.kind == "taskDone" and e.nation == me then
+					done = e
+				elseif e.kind == "targetTaken" and e.nation == me then
+					taken = e
+				end
+			end
+			T.expect(done ~= nil and done.cell == other).toBe(true)
+			T.expect(taken ~= nil and taken.next ~= nil).toBe(true)
+			local nextCell = taken.next :: number
+			T.expect(nextCell ~= other and Grid.isCity(m.grid, nextCell) and Grid.getOwner(m.grid, nextCell) == 0)
+				.toBe(true)
+			-- Задача на первый город — один раз: следующая — обычная, через GapSec.
+			T.expect(m.tasks[me].task).toBe(nil)
+			T.expect(m.firstTask[me]).toBe(true)
+		end
+	)
+end)
+
 T.describe("Шаг у города (§15ь Л7)", function()
 	local function facts(): NextStep.Facts
 		return {

@@ -97,6 +97,26 @@ function FirstTarget.find(g: Grid, map: MapData.MapData, me: number, from: numbe
 	return found
 end
 
+-- Л8: первые limit ничьих городов по порядку пути (для задачи «Возьмите город»: только достижимые).
+function FirstTarget.reachable(
+	g: Grid,
+	map: MapData.MapData,
+	me: number,
+	from: number,
+	maxCells: number,
+	limit: number
+): { { cell: number, dist: number } }
+	local out: { { cell: number, dist: number } } = {}
+	if limit <= 0 then
+		return out
+	end
+	walk(g, map, me, from, maxCells, function(cell: number, dist: number): boolean
+		table.insert(out, { cell = cell, dist = dist })
+		return #out >= limit
+	end)
+	return out
+end
+
 -- Л7: до двух вариантов первого города — прибрежный и в глубине суши (ближайший первым).
 function FirstTarget.options(
 	g: Grid,

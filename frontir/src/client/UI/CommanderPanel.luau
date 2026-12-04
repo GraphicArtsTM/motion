@@ -39,6 +39,7 @@ export type CommanderPanel = {
 	setRaid: (start: () -> ()) -> (), -- §15х ч.4: строка «Налёт» включает выбор цели в AirPanel
 	setCompact: (compact: boolean) -> (), -- §15ё телефон: удары квадратиками без заголовка и подсказки
 	setVertical: (vertical: boolean) -> (), -- §15ё Ё7: квадратики столбиком сверху вниз (иначе строкой)
+	setFolded: (on: boolean) -> (), -- §15ь Л8 экран старта (ПК): удары — одной кнопкой «💥», нажатие разворачивает
 }
 
 local CommanderPanel = {}
@@ -206,6 +207,8 @@ function CommanderPanel.new(
 	local vertical = false -- §15ё Ё7: на телефоне с полосой Roblox — столбиком у левого края
 	-- §15ъ Ч3: на телефоне — одна кнопка «УДАРЫ», по нажатию веер плиток (после удара — сворачивается).
 	local fanOpen = false
+	local folded = false -- §15ь Л8: экран старта на ПК — панель свёрнута в кнопку «💥»
+	local unfolded = false -- игрок развернул её сам — больше не сворачиваем
 	local fanButton = Instance.new("TextButton")
 	fanButton.Name = "StrikesToggle"
 	fanButton.Text = "💥"
@@ -512,6 +515,22 @@ function CommanderPanel.new(
 	-- §15ш Ш2: плитка удара, которому не хватает технологии или здания, — узкая и без картинки; плитки — подряд.
 	local narrowOf: { boolean } = { false, false, false, false }
 	local function layoutTiles()
+		if folded and not compact then
+			-- §15ь Л8: только кнопка «💥» (как на телефоне); плитки, заголовок и фон — до нажатия.
+			header.Visible = false
+			hint.Visible = false
+			bar.BackgroundTransparency = 1
+			barStroke.Enabled = false
+			for _, tile in tiles do
+				tile.button.Visible = false
+			end
+			fanButton.Visible = true
+			fanButton.Position = UDim2.fromOffset(0, 0)
+			fanButton.Text = "💥"
+			bar.Size = UDim2.fromOffset(CPX, CPX)
+			barScale.Scale = 1
+			return
+		end
 		header.Visible = not compact
 		hint.Visible = not compact
 		bar.BackgroundTransparency = if compact then 1 else 0.08
@@ -689,7 +708,12 @@ function CommanderPanel.new(
 
 	-- §15ъ Ч3: веер ударов на телефоне — открыть / закрыть; после выбора удара — свернуть (карта свободна для прицела).
 	Session.connect(fanButton.Activated, function()
-		fanOpen = not fanOpen
+		if folded and not compact then
+			folded = false -- §15ь Л8: развернуть до конца матча
+			unfolded = true
+		else
+			fanOpen = not fanOpen
+		end
 		layoutTiles()
 		update(os.clock())
 	end)
@@ -770,6 +794,14 @@ function CommanderPanel.new(
 				for slot = 1, 4 do
 					narrowOf[slot] = false
 				end
+				layoutTiles()
+				update(os.clock())
+			end
+		end,
+		setFolded = function(on: boolean)
+			local want = on and not unfolded
+			if want ~= folded then
+				folded = want
 				layoutTiles()
 				update(os.clock())
 			end

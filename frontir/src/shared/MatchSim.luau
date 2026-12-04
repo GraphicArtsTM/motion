@@ -145,7 +145,7 @@ export type MatchEvent =
 	| { kind: "boost", nation: number, boost: string, cell: number? } -- буст магазина (§11.1)
 	| { kind: "arsenal", nation: number, item: string, cell: number? } -- предмет Арсенала (§15л ч.6)
 	| { kind: "tutorial", nation: number, step: number, auto: boolean? } -- «Обучение» (§5.5): шаг пройден
-	| { kind: "targetTaken", nation: number, cell: number, plan: ("coast" | "inland")? } -- §15ь Л5, Л7: первая цель взята (план)
+	| { kind: "targetTaken", nation: number, cell: number, plan: ("coast" | "inland")?, next: number? } -- §15ь Л5, Л7, Л8: первая цель взята (план)
 	| { kind: "tutorialDone", nation: number }
 	| { kind: "intel", nation: number, target: number }
 	-- Генералы (§6.15, этап 7в-2): применена способность (target — держава в клетке цели, 0 — нет)
@@ -369,6 +369,7 @@ export type Match = {
 	firstTarget: { [number]: number }, -- §15ь Л5, Л7: выбранная первая цель игрока (клетка ничьего города)
 	firstOptions: { [number]: { FirstTarget.Option } }, -- §15ь Л7: два варианта первого города (прибрежный, в глубине)
 	firstDone: { [number]: boolean }, -- §15ь Л7: варианты уже показывались (город взят или время вышло)
+	firstTask: { [number]: boolean }, -- §15ь Л8: задача на первый город уже выдавалась
 	settings: ServerSettings.Settings?, -- настройки частного сервера (§5.4); nil — обычный сервер
 	-- Магазин и профиль (§11.1, §11.2, этап 9а): перки геймпассов, бусты за матч, открытые генералы.
 	perks: { [number]: Shop.Perks },
@@ -561,6 +562,7 @@ function MatchSim.new(map: MapData, seed: number): Match
 		firstTarget = {},
 		firstOptions = {},
 		firstDone = {},
+		firstTask = {},
 		settings = nil,
 		perks = {},
 		boostsUsed = {},
@@ -1106,7 +1108,17 @@ local function stepTargets(m: Match)
 		end
 		if taken ~= nil then
 			-- Взят раньше, чем снимаем по времени или шагу обучения (шаг «Город» засчитывается в том же тике).
-			table.insert(m.events, { kind = "targetTaken", nation = id, cell = taken.cell, plan = taken.kind })
+			-- §15ь Л8: «куда дальше» — ближайший ничей город от взятого; задача на первый город — на взятый.
+			local nextCity = FirstTarget.find(m.grid, m.map, id, taken.cell, Config.Tutorial.Target.SearchCells)
+			table.insert(
+				m.events,
+				{ kind = "targetTaken", nation = id, cell = taken.cell, plan = taken.kind, next = nextCity }
+			)
+			local st = m.tasks[id]
+			local task = if st ~= nil then st.task else nil
+			if task ~= nil and task.first then
+				task.cell = taken.cell
+			end
 			dropTarget(m, id)
 		elseif not wanted then
 			dropTarget(m, id)
@@ -7651,11 +7663,15 @@ function MatchSim.taskFacts(m: Match, id: number): MatchTasks.Facts
 	local w = g.width
 	local n = m.nations[id]
 	local from = if n ~= nil and n.capital ~= nil then n.capital else 0
-	-- Города в своей или соседней со своей землёй провинции, которые можно взять: ничьи и врагов в войне.
+	-- Города, которые можно взять: ничьи — §15ь Л8 только достижимые по своей и ничьей суше, ближние по пути
+	-- (Tasks.City.Reach); врагов в войне — в своей или соседней со своей землёй провинции.
 	local cities: { { cell: number, owner: number, d: number } } = {}
+	for _, r in FirstTarget.reachable(g, m.map, id, from, Config.Tutorial.Target.SearchCells, Config.Tasks.City.Reach) do
+		table.insert(cities, { cell = r.cell, owner = 0, d = r.dist * r.dist })
+	end
 	for province, cell in m.cityOf do
 		local owner = Grid.getOwner(g, cell)
-		if owner ~= id and (owner == 0 or Wars.isActive(m.wars, id, owner)) then
+		if owner ~= id and owner ~= 0 and Wars.isActive(m.wars, id, owner) then
 			local p = m.provinces.list[province]
 			local near = p ~= nil and Grid.provinceCells(g, province, id) > 0
 			if p ~= nil and not near then
@@ -7769,7 +7785,28 @@ local function stepTasks(m: Match)
 				st = MatchTasks.new()
 				m.tasks[n.id] = st
 			end
+			-- §15ь Л8: пока есть варианты первого города — задача на выбранный (до выбора — на ближайший).
+			local opts = m.firstOptions[n.id]
+			local firstCell = m.firstTarget[n.id] or (if opts ~= nil then opts[1].cell else nil)
 			local task = st.task
+			if task == nil and firstCell ~= nil and not m.firstTask[n.id] then
+				m.firstTask[n.id] = true
+				local e = m.economy[n.id]
+				local fresh = MatchTasks.firstCity(st, firstCell, m.simTime, if e ~= nil then e.income else 0)
+				task = fresh
+				table.insert(m.events, {
+					kind = "taskNew",
+					nation = n.id,
+					id = fresh.id,
+					task = fresh.kind,
+					cell = fresh.cell,
+					target = fresh.target,
+				})
+			elseif task ~= nil and task.first and firstCell ~= nil and task.cell ~= firstCell then
+				if Grid.getOwner(m.grid, task.cell) ~= n.id then
+					task.cell = firstCell -- сменил выбор или прежний город ушёл другому
+				end
+			end
 			if task ~= nil then
 				local possible = taskProgress(m, n.id, task)
 				local outcome = MatchTasks.status(task, m.simTime)
@@ -7778,7 +7815,7 @@ local function stepTasks(m: Match)
 				elseif outcome == "failed" or not possible then
 					closeTask(m, n, st, task, false)
 				end
-			else
+			elseif m.simTime >= st.nextAt then -- факты (с поиском городов) — только когда пора выдать
 				local fresh = MatchTasks.choose(st, MatchSim.taskFacts(m, n.id), m.taskRng)
 				if fresh ~= nil then
 					taskProgress(m, n.id, fresh)

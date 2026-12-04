@@ -35,6 +35,7 @@ local FreeArea = require(Shared:WaitForChild("FreeArea"))
 local AudioCues = require(Shared:WaitForChild("AudioCues"))
 local Config = require(Shared:WaitForChild("Config"))
 local HudFocus = require(Shared:WaitForChild("HudFocus"))
+local Opening = require(Shared:WaitForChild("Opening"))
 local Flood = require(Shared:WaitForChild("Flood"))
 local MapDataModule = require(Shared:WaitForChild("MapData"))
 local Types = require(Shared:WaitForChild("Types"))
@@ -1869,6 +1870,7 @@ local function runSession(mapId: string, resync: boolean)
 	local focusHold: string? = nil
 	local focusHoldUntil = 0
 	local focusWaiting: { string } = {}
+	local openingOn = false -- §15ь Л8: идёт экран старта (решает openingTick)
 	local focusCleanUntil = 0 -- Ч3: чистая карта — пока двигают карту
 	local function focusDensity(): HudFocus.Density
 		local p = cs.profile :: any
@@ -1906,6 +1908,7 @@ local function runSession(mapId: string, resync: boolean)
 			density = focusDensity(),
 			hold = focusHold,
 			clean = now < focusCleanUntil,
+			opening = openingOn, -- §15ь Л8: на старте сверху — только задача
 		})
 		focusWaiting = waiting
 		for name, g in focusGates do
@@ -1924,6 +1927,42 @@ local function runSession(mapId: string, resync: boolean)
 		end
 	end
 	Session.connect(hud.bell.Activated, focusCycle)
+	-- §15ь Л8 экран старта: на виду столица, цель, найм и сила; удары, инструменты и стройка — в своих кнопках
+	-- (на телефоне они и так свёрнуты), подсказки молчат. Когда пришли варианты — камера показывает их со столицей.
+	local openingFramed: number? = nil -- матч, в котором камера уже показала старт
+	local function openingTick(now: number)
+		local me = if cs.myNation ~= nil then cs.nations[cs.myNation] else nil
+		local on = Opening.active({
+			phase = cs.phase,
+			alive = me ~= nil and me.alive,
+			demo = cs.demo,
+			tutorial = cs.rules.tutorial or cs.tutorialStep ~= nil,
+			time = ClientState.matchTime(cs, now),
+			hasOptions = #cs.firstOptions > 0,
+		})
+		if on ~= openingOn then
+			openingOn = on
+			commanderPanel.setFolded(on)
+			mapButtons.setFolded(on)
+			commandBar.setFolded(on)
+			hints.setMuted(on)
+			aboveBar() -- полоса и кнопки у мини-карты стали другого размера
+		end
+		local cap = if me ~= nil then me.capital else nil
+		if on and cap ~= nil and #cs.firstOptions > 0 and openingFramed ~= cs.matchId then
+			openingFramed = cs.matchId
+			local cells = { cap }
+			for _, o in cs.firstOptions do
+				table.insert(cells, o.cell)
+			end
+			local st = camera.state
+			local cx, cy, z = Opening.frame(cells, map.width, st.viewW, st.viewH, CameraMath.minZoom(st))
+			local fx, fy = freeCenter()
+			CameraMath.showAt(st, cx, cy, fx, fy)
+			camera.refresh()
+			camera.zoomTo(z, fx, fy)
+		end
+	end
 	-- §15ё телефон: столбик по центру ужимается до места между колонками — пересчёт при смене его размера.
 	do
 		local center = hudGui:FindFirstChild("TopCenter")
@@ -2820,7 +2859,8 @@ local function runSession(mapId: string, resync: boolean)
 		markerLayer.update(now, camera.state)
 		siren.update(now)
 		taskCard.update(now, camera.state)
-		targetGuide.update(now, camera.state)
+		openingTick(now)
+		targetGuide.update(now, camera.state, openingOn)
 		finalePanel.update(now)
 		nationWin.update(now)
 		feedback.update(now, camera.state)

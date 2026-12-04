@@ -23,6 +23,7 @@ type ClientState = ClientState.ClientState
 
 export type HintPanel = {
 	update: (now: number) -> (),
+	setMuted: (on: boolean) -> (), -- §15ь Л8: экран старта — подсказки молчат (говорят кольца и задача)
 	onEvents: (events: { any }) -> (), -- налёт по нам — подсказка про ПВО
 }
 
@@ -196,6 +197,7 @@ function HintPanel.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang): Hin
 		}
 	end
 
+	local muted = false
 	local function update(now: number)
 		if now < nextAt then
 			return
@@ -207,7 +209,7 @@ function HintPanel.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang): Hin
 			table.clear(done)
 		end
 		local f = facts(now)
-		local key = if f ~= nil then Hints.pick(f, dismissed) else nil
+		local key = if f ~= nil and not muted then Hints.pick(f, dismissed) else nil
 		-- §15ъ: подсказки — только новичку (первые Hints.MaxMatches матчей) и не в «минимуме» интерфейса.
 		local p = cs.profile :: any
 		if p ~= nil and ((p.matches or 0) >= Config.Hints.MaxMatches or p.hudDensity == "min") then
@@ -227,6 +229,12 @@ function HintPanel.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang): Hin
 
 	return {
 		update = update,
+		setMuted = function(on: boolean)
+			if muted ~= on then
+				muted = on
+				nextAt = 0 -- сразу
+			end
+		end,
 		onEvents = function(events: { any })
 			for _, e in events do
 				if type(e) == "table" and e.kind == "raid" and e.target == cs.myNation then

@@ -79,6 +79,8 @@ export type CommandBar = {
 	armyLabel: TextLabel, -- §15й Й4: «+N» над готовыми войсками
 	drawerOpen: () -> boolean,
 	closeDrawer: () -> (),
+	-- §15ь Л8 экран старта (ПК): СТРОЙКА — одной кнопкой; нажатие разворачивает группу до конца матча.
+	setFolded: (on: boolean) -> (),
 }
 
 local CommandBar = {}
@@ -559,6 +561,9 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 	type DrawerKind = "hire" | "build"
 	local drawerOpen: DrawerKind? = nil
 	local phone = false
+	local buildFolded = false -- §15ь Л8: экран старта на ПК — стройка свёрнута в кнопку СТРОЙКА
+	local buildUnfolded = false -- игрок развернул её сам — больше не сворачиваем
+	local unfoldBuild: () -> () = function() end
 
 	-- 7. Арсенал (§15л ч.6): значок взятого в бой предмета; применён — притушен.
 	local arsenalButton, arsenalSlot = MenuKit.tile(root, "Arsenal", t("bar.arsenal"), contentH, 13)
@@ -600,6 +605,10 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		setDrawer(if drawerOpen == "hire" then nil else "hire")
 	end)
 	Session.connect(buildTab.Activated, function()
+		if not phone and buildFolded then
+			unfoldBuild() -- §15ь Л8: на ПК кнопка разворачивает группу (ящик — только на телефоне)
+			return
+		end
 		-- §15ё: выбрано здание (ждём нажатия на карту) — кнопка отменяет выбор (на телефоне нет Esc).
 		local selected: Types.BuildingKind? = deps.build.selected()
 		if drawerOpen == nil and selected ~= nil then
@@ -681,6 +690,11 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 		buildDivider.Visible = not p
 		troopsTab.Visible = p
 		buildTab.Visible = p
+		if not p and buildFolded then
+			build.Visible = false
+			buildTab.Visible = true
+			buildTab.Size = UDim2.fromOffset(PHONE_TAB_W, contentH)
+		end
 		-- Клавиша в уголке клетки на телефоне не нужна.
 		for _, s in hireSlots do
 			s.badge.Visible = not p
@@ -717,7 +731,10 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 			return
 		end
 		local narrow = PhoneLayout.narrow(size.X, RunService:IsStudio() and Config.Dev.PhoneLayout)
-		local layout = PhoneLayout.bar(natural, second, size.X - 24, narrow)
+		-- §15ь Л8: стройка свёрнута — вместо клеток одна кнопка.
+		local buildW = #buildKinds * slotW + (#buildKinds - 1) * 4
+		local fold = if buildFolded then PHONE_TAB_W - buildW else 0
+		local layout = PhoneLayout.bar(natural + fold, second + fold, size.X - 24, narrow)
 		scale.Scale = layout.scale
 		root.Size = UDim2.fromOffset(layout.width, 0)
 		-- Две строки: разделитель после «Деньги» — линия во всю ширину (перенос), одна — обычная черта.
@@ -725,6 +742,18 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 	end
 	UiScale.onResize(gui, fit)
 	fit()
+	local function setFolded(on: boolean)
+		local want = on and not buildUnfolded
+		if want ~= buildFolded then
+			buildFolded = want
+			applyMode(phone)
+			fit()
+		end
+	end
+	unfoldBuild = function()
+		setFolded(false)
+		buildUnfolded = true
+	end
 
 	local function myColor(): Color3
 		local ci = if cs.myNation ~= nil then ClientState.colorIndexOf(cs, cs.myNation) else 0
@@ -875,6 +904,7 @@ function CommandBar.new(gui: ScreenGui, cs: ClientState, lang: Strings.Lang, dep
 				setDrawer(nil)
 			end
 		end,
+		setFolded = setFolded,
 	}
 end
 

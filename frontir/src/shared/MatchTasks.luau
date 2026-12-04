@@ -24,6 +24,7 @@ export type Task = {
 	startAt: number,
 	deadline: number,
 	reward: number, -- денег за выполнение (с серией на момент выдачи)
+	first: boolean?, -- §15ь Л8: задача на первый город (город — выбранный вариант, меняется с выбором)
 }
 
 export type State = {
@@ -194,6 +195,28 @@ function MatchTasks.choose(state: State, facts: Facts, rng: Rng): Task?
 	state.nextId += 1
 	state.task = task
 	state.lastKind = kind
+	return task
+end
+
+-- §15ь Л8: задача «Возьмите город» на первый город — без выбора по весам, сразу (не ждёт nextAt).
+function MatchTasks.firstCity(state: State, cell: number, now: number, income: number): Task
+	local task: Task = {
+		id = state.nextId,
+		kind = "City",
+		cell = cell,
+		target = 0,
+		building = "",
+		need = 1,
+		base = 0,
+		have = 0,
+		startAt = now,
+		deadline = now + MatchTasks.duration("City"),
+		reward = MatchTasks.reward("City", income, state.streak),
+		first = true,
+	}
+	state.nextId += 1
+	state.task = task
+	state.lastKind = "City"
 	return task
 end
 

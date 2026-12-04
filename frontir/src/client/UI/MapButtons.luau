@@ -33,6 +33,7 @@ export type MapButtons = {
 	height: () -> number, -- высота столбика (условные px)
 	update: () -> (), -- подсветка открытых окон и видимость
 	setCompact: (compact: boolean) -> (), -- §15ё телефон: строки квадратов (окна — сверху, инструменты — у мини-карты)
+	setFolded: (on: boolean) -> (), -- §15ь Л8 экран старта (ПК): инструменты — одной кнопкой, нажатие разворачивает
 	width: () -> number,
 	count: () -> number, -- видимых кнопок окон
 	toolCount: () -> number, -- видимых квадратов-инструментов
@@ -139,9 +140,16 @@ function MapButtons.new(
 	zoomList.VerticalAlignment = Enum.VerticalAlignment.Bottom
 	-- §15ъ: на телефоне квадраты у мини-карты (Угрозы, Метки, Логистика) — тоже одной кнопкой: столбиком вверх.
 	local toolsOpen = false
+	local toolsFolded = false -- §15ь Л8: экран старта на ПК — квадраты инструментов свёрнуты в одну кнопку
+	local toolsUnfolded = false -- игрок развернул их сам — больше не сворачиваем
 	local toolsButton, toolsIcon = fanToggle(zoom, "ToolsToggle", "land", 1000)
 	Session.connect(toolsButton.Activated, function()
-		toolsOpen = not toolsOpen
+		if toolsFolded and not compact then
+			toolsFolded = false
+			toolsUnfolded = true
+		else
+			toolsOpen = not toolsOpen
+		end
 		update()
 	end)
 	type Tool = { button: TextButton, edge: UIStroke, item: Item, key: TextLabel }
@@ -238,6 +246,7 @@ function MapButtons.new(
 		zoom.AutomaticSize = Enum.AutomaticSize.Y
 		zoom.Size = UDim2.fromOffset(t, 0)
 		toolsButton.Size = UDim2.fromOffset(t, t)
+		toolsButton.LayoutOrder = if c then 1000 else -1000 -- ПК (свёрнуто): над «+»
 		for _, tool in toolRows do
 			tool.button.Size = UDim2.fromOffset(t, t)
 			tool.key.Visible = not c
@@ -267,10 +276,11 @@ function MapButtons.new(
 			local fn = t.item.visible
 			local want = fn == nil or fn()
 			anyTool = anyTool or want
-			t.button.Visible = want and (not compact or toolsOpen)
+			local folded = compact or (toolsFolded and not t.item.isOpen())
+			t.button.Visible = want and (not folded or toolsOpen)
 			t.edge.Color = if t.item.isOpen() then Theme.Colors.Gold else Theme.Colors.PanelBorder
 		end
-		toolsButton.Visible = compact and anyTool
+		toolsButton.Visible = (compact or toolsFolded) and anyTool
 		toolsButton.Text = if toolsOpen then "×" else ""
 		toolsIcon.Visible = not toolsOpen
 	end
@@ -319,6 +329,13 @@ function MapButtons.new(
 		end,
 		update = update,
 		setCompact = setCompact,
+		setFolded = function(on: boolean)
+			local want = on and not toolsUnfolded
+			if want ~= toolsFolded then
+				toolsFolded = want
+				update()
+			end
+		end,
 		width = function(): number
 			return if compact then phoneCfg.WindowPx else cfg.WidthPx
 		end,

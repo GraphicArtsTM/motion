@@ -4,13 +4,14 @@
 	wanted — карточка хочет показаться (её окно само решило, что ему есть что сказать); показываем по порядку
 	Config.Hud.Priority не больше MaxCards[density], «Always» — всегда и вне счёта. hold — карточка, вызванная
 	колокольчиком (первой, если хочет показаться). clean — карту двигают: только «Always» (тревога, пауза…).
+	opening — экран старта (§15ь Л8): из остальных — только Config.Opening.Cards.
 	Возвращает, что показать, и сколько хотящих ждёт (число на колокольчике), по порядку важности.
 ]]
 
 local Config = require("./Config")
 
 export type Density = "min" | "normal" | "full"
-export type Options = { density: Density?, hold: string?, clean: boolean? }
+export type Options = { density: Density?, hold: string?, clean: boolean?, opening: boolean? }
 
 local HudFocus = {}
 
@@ -56,6 +57,10 @@ function HudFocus.pick(wanted: { [string]: boolean }, opts: Options): ({ [string
 	local count = 0
 	for _, name in queue do
 		local allowed = density ~= "min" or table.find(Config.Hud.MinOnly, name) ~= nil or name == hold
+		-- §15ь Л8: экран старта — только Opening.Cards (вызванное колокольчиком — тоже).
+		if opts.opening and name ~= hold and table.find(Config.Opening.Cards, name) == nil then
+			allowed = false
+		end
 		if not opts.clean and allowed and count < max then
 			shown[name] = true
 			count += 1

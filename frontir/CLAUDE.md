@@ -505,6 +505,13 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   `firstOptionAt` (выбор: намерение `firstChoice`, атака в `SnapCells`) → `firstOptions` в info → `cs.firstOptions`.
   Шаг у города — чистый `NextStep.pick` / `nearOwn`; клиент — `UI/TargetGuide` (рамки `TargetA/B`, `TargetPlan` на
   canvas, кнопки шлют `firstChoice` + атака / найм / стройка через `deps` из `Main.client`). Тесты — `FirstChoice.spec`.
+- §15ь Л8 экран старта и задача на город: пока есть `m.firstOptions`, задача — `MatchTasks.firstCity` (поле `first`,
+  `m.firstTask`; город следует за выбором в `stepTasks`, взятый вариант — в `stepTargets`); ничьи города задач —
+  `FirstTarget.reachable` (`Tasks.City.Reach`), `taskFacts` — только когда `simTime ≥ nextAt`. `targetTaken.next` →
+  кольцо «Дальше» в `UI/TargetGuide`. Экран старта — чистый `Opening.active / frame` (`Config.Opening`), в
+  `Main.client` — `openingTick` (`setFolded` у `CommanderPanel`, `MapButtons`, `CommandBar`; `hints.setMuted`;
+  `HudFocus.pick(..., { opening })`; камера). Новая группа HUD, которая на старте мешает, — свернуть так же в
+  `openingTick`; новая карточка, нужная на старте, — в `Config.Opening.Cards`.
 
 ## Звук и музыка (этап 10б)
 - Файлы звуков генерирует `tools/sfx_gen` (`tools/lib/Synth`, `tools/lib/SoundBank`) в `assets/audio`; в игру —

@@ -3524,6 +3524,8 @@ local TABLE: { [string]: Entry } = {
 		ru = "ПЛАН: СУША\nгород снабжает фронты в %d клетках: отсюда следующий фронт",
 		en = "PLAN: LAND\nthe city supplies fronts within %d cells: your next front starts here",
 	},
+	["target.capital"] = { ru = "⭐ Ваша столица", en = "⭐ Your capital" }, -- §15ь Л8
+	["target.next"] = { ru = "→ Дальше: %s", en = "→ Next: %s" },
 	["target.plan.port"] = { ru = "⚓ Построить порт", en = "⚓ Build a port" },
 	["target.plan.barracks"] = { ru = "🪖 Построить казармы", en = "🪖 Build barracks" },
 	["tutorial.hint.strike"] = {

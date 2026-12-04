@@ -6,7 +6,9 @@
 	кнопка следующего шага (чистый NextStep.pick): «Расшириться», «Нанять пехоту (нужно ещё N)» или «Отправить N% —
 	хватит». Кнопка — это и выбор (намерение firstChoice; атака рядом с городом — тоже выбор, решает сервер): выбранное
 	кольцо яркое, другое гаснет (передумать — его кнопкой). Город взят — событие targetTaken с планом: у города на
-	Target.PlanSec плашка «ПЛАН: МОРЕ / СУША» с кнопкой стройки (порт / казармы).
+	Target.PlanSec плашка «ПЛАН: МОРЕ / СУША» с кнопкой стройки (порт / казармы) и тусклое кольцо «→ Дальше: <город>»
+	у ближайшего ничьего города от взятого (§15ь Л8, поле next события). На экране старта (Opening) — подпись
+	«⭐ Ваша столица».
 	Новичку вне обучения (сыграно меньше Target.NewbieMatches) пульсирует рамка вокруг кнопки атаки, пока он не отдал
 	первую атаку (в обучении её подсвечивает TutorialPanel).
 ]]
@@ -39,7 +41,7 @@ export type Deps = {
 }
 
 export type TargetGuide = {
-	update: (now: number, state: CameraState) -> (),
+	update: (now: number, state: CameraState, opening: boolean) -> (),
 	onEvents: (events: { any }) -> (),
 	onAttack: () -> (), -- игрок отдал атаку: пульс кнопки атаки больше не нужен
 }
@@ -160,6 +162,9 @@ function TargetGuide.new(
 
 	local markers = { newMarker("TargetA"), newMarker("TargetB") }
 	local plan = newMarker("TargetPlan")
+	local nextMark = newMarker("TargetNext") -- §15ь Л8: куда дальше
+	local capitalMark = newMarker("CapitalMark") -- §15ь Л8: «⭐ Ваша столица» на экране старта
+	capitalMark.label.TextColor3 = Theme.Colors.Text
 
 	-- Рамка вокруг кнопки атаки (условные пиксели слоя HUD).
 	local focus = Instance.new("Frame")
@@ -178,6 +183,7 @@ function TargetGuide.new(
 	local planCell = -1
 	local planKind = ""
 	local planUntil = 0
+	local nextCell = -1
 	local steps: { [number]: NextStep.Step } = {} -- клетка → шаг (пересчёт раз в STEP_EVERY)
 	local stepsAt = -math.huge
 
@@ -272,6 +278,7 @@ function TargetGuide.new(
 		mk.button.TextTransparency = if dim then 0.3 else 0
 		mk.box.BackgroundTransparency = if dim then 0.45 else 0.15
 		mk.box.Position = UDim2.fromOffset(x, y - side / 2 - 4)
+		mk.button.Visible = mk.onPress ~= nil
 		mk.box.Visible = true
 	end
 
@@ -281,15 +288,26 @@ function TargetGuide.new(
 		mk.onPress = nil
 	end
 
-	local function update(now: number, state: CameraState)
+	local function update(now: number, state: CameraState, opening: boolean)
 		local me = if cs.myNation ~= nil then cs.nations[cs.myNation] else nil
 		local playing = cs.phase == "Play" and me ~= nil and me.alive and not cs.demo
 		if not playing then
 			hide(markers[1])
 			hide(markers[2])
 			hide(plan)
+			hide(nextMark)
+			hide(capitalMark)
 			focus.Visible = false
 			return
+		end
+		-- §15ь Л8: столица на виду на экране старта.
+		local cap = if me ~= nil then me.capital else nil
+		if opening and cap ~= nil then
+			capitalMark.label.Text = t("target.capital")
+			capitalMark.onPress = nil
+			place(capitalMark, cap, now, state, false, false)
+		else
+			hide(capitalMark)
 		end
 
 		-- Варианты первого города.
@@ -335,8 +353,16 @@ function TargetGuide.new(
 				planUntil = 0
 			end
 			place(plan, planCell, now, state, false, false)
+			if nextCell >= 0 then
+				nextMark.label.Text = string.format(t("target.next"), cityName(nextCell))
+				nextMark.onPress = nil
+				place(nextMark, nextCell, now, state, true, true)
+			else
+				hide(nextMark)
+			end
 		else
 			hide(plan)
+			hide(nextMark)
 		end
 
 		-- Пульс кнопки атаки: новичку вне обучения, пока есть варианты и он не атаковал.
@@ -379,6 +405,7 @@ function TargetGuide.new(
 			then
 				planCell = e.cell
 				planKind = if e.plan == "coast" then "coast" else "inland"
+				nextCell = if type(e.next) == "number" then e.next else -1
 				planUntil = os.clock() + cfg.PlanSec
 			end
 		end

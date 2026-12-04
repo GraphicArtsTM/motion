@@ -53,6 +53,9 @@ local function solo(two: boolean?): MatchSim.Match
 	m.cityOf[5] = CITY
 	Grid.setCity(m.grid, FAR_CITY, true)
 	m.cityOf[6] = FAR_CITY
+	-- §15ь Л8: задача на первый город здесь не нужна (её проверяет FirstChoice.spec).
+	m.firstDone[1] = true
+	m.firstTask[1] = true
 	return m
 end
 
@@ -81,6 +84,8 @@ local function give(m: MatchSim.Match, kind: MatchTasks.Kind): MatchTasks.Task
 	local facts = MatchSim.taskFacts(m, 1)
 	if kind ~= "City" then
 		facts.cities = {}
+	else
+		facts.cities = { facts.cities[1] } -- ближний (CITY)
 	end
 	if kind ~= "Land" then
 		facts.neutralNear = false
@@ -186,12 +191,21 @@ end)
 
 T.describe("Задачи матча в симуляции (§15й Й1)", function()
 	T.it(
-		"игрок получает задачу после FirstSec; город — только в соседней провинции",
+		"игрок получает задачу после FirstSec; ничьи города — достижимые, ближние по пути",
 		function()
 			local m = solo()
 			local f = MatchSim.taskFacts(m, 1)
-			T.expect(#f.cities).toBe(1)
+			T.expect(#f.cities).toBe(2)
 			T.expect(f.cities[1].cell).toBe(CITY)
+			T.expect(f.cities[2].cell).toBe(FAR_CITY)
+			-- §15ь Л8: стена чужой страны отрезала дальний город — его в задаче нет.
+			local walled = solo(true)
+			for y = 0, H - 1 do
+				Grid.setOwner(walled.grid, y * W + 50, 2)
+			end
+			local w = MatchSim.taskFacts(walled, 1)
+			T.expect(#w.cities).toBe(1)
+			T.expect(w.cities[1].cell).toBe(CITY)
 			T.expect(f.neutralNear).toBe(true)
 			T.expect(f.missing).toEqual(Config.Tasks.Build.Order)
 			local events = runFor(m, Config.Tasks.FirstSec + Config.Tasks.CheckSec + 1)
