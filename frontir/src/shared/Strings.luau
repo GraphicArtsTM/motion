@@ -3488,8 +3488,8 @@ local TABLE: { [string]: Entry } = {
 		en = "Tap free land — your capital goes there. Better away from neighbours.",
 	},
 	["tutorial.hint.expand"] = {
-		ru = "Внизу в АТАКЕ выберите долю, затем нажмите на серую ничью землю — лучше в сторону 🎯 города в золотом кольце. Нужно втрое больше земли.",
-		en = "Pick a share in ATTACK below, then tap grey neutral land — best towards the 🎯 city in the gold ring. Triple your land.",
+		ru = "Внизу в АТАКЕ выберите долю, затем нажмите на серую ничью землю — лучше в сторону одного из 🎯 городов в золотых кольцах. Нужно втрое больше земли.",
+		en = "Pick a share in ATTACK below, then tap grey neutral land — best towards one of the 🎯 cities in gold rings. Triple your land.",
 	},
 	["tutorial.hint.hire"] = {
 		ru = "Наймите пехоту: клетка «Пехота» в группе ВОЙСКА внизу (клавиша Z). Войска нужны для атак и обороны.",
@@ -3500,11 +3500,32 @@ local TABLE: { [string]: Entry } = {
 		en = "Pick a building in the BUILD group (keys 1–0) and tap your land: green means OK. On a phone — tap again or «✔ Build».",
 	},
 	["tutorial.hint.city"] = {
-		ru = "Возьмите город в золотом кольце 🎯: доля в АТАКЕ и нажмите на него. Город берут только войска. Город соседа — только в войне.",
-		en = "Take the city in the gold ring 🎯: a share in ATTACK, then tap it. Only troops take cities. A neighbour's city needs a war.",
+		ru = "Выберите первый город 🎯: у моря — путь к порту, в глубине — снабжение фронтов. Кнопка под ним подскажет шаг. Город берут только войска.",
+		en = "Choose your first city 🎯: by the sea — a way to a port, inland — supply for fronts. The button under it shows the next step. Only troops take cities.",
 	},
-	["target.label"] = { ru = "🎯 Цель: %s", en = "🎯 Target: %s" },
 	["target.taken"] = { ru = "✔ Взят: %s", en = "✔ Taken: %s" },
+	-- §15ь Л7: первый город — выбор из двух и план партии.
+	["target.coast"] = { ru = "🎯 %s · у моря → порт", en = "🎯 %s · coast → port" },
+	["target.inland"] = {
+		ru = "🎯 %s · в глубине → снабжение",
+		en = "🎯 %s · inland → supply",
+	},
+	["target.step.expand"] = { ru = "Расшириться к городу", en = "Expand towards it" },
+	["target.step.hire"] = {
+		ru = "Нанять пехоту (нужно ещё %s)",
+		en = "Hire infantry (%s more needed)",
+	},
+	["target.step.send"] = { ru = "Отправить %d%% — хватит", en = "Send %d%% — enough" },
+	["target.plan.coast"] = {
+		ru = "ПЛАН: МОРЕ\nпостройте порт: флот, десант, торговля",
+		en = "PLAN: SEA\nbuild a port: fleet, landings, trade",
+	},
+	["target.plan.inland"] = {
+		ru = "ПЛАН: СУША\nгород снабжает фронты в %d клетках: отсюда следующий фронт",
+		en = "PLAN: LAND\nthe city supplies fronts within %d cells: your next front starts here",
+	},
+	["target.plan.port"] = { ru = "⚓ Построить порт", en = "⚓ Build a port" },
+	["target.plan.barracks"] = { ru = "🪖 Построить казармы", en = "🪖 Build barracks" },
 	["tutorial.hint.strike"] = {
 		ru = "Примените удар генерала: плитка в панели УДАРЫ (клавиши Q / E), на телефоне — кнопка 💥. Удар с целью — затем нажмите на карту.",
 		en = "Use your general's strike: a tile in the STRIKES panel (keys Q / E), on a phone — the 💥 button. A targeted strike — then tap the map.",

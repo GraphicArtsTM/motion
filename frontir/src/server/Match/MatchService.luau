@@ -135,6 +135,19 @@ function MatchService.start(firstMap: MapData, loadMap: (mapId: string) -> MapDa
 	-- Косметика игроков (§11.4): UserId → то, что видят все. Обновляется при входе и в гардеробе.
 	local cosmeticOf: { [number]: Cosmetics.Public } = {}
 
+	-- §15ь Л7: варианты первого города игроку — клетка и вид (без служебного расстояния).
+	local function firstOptionsOf(m: MatchSim.Match, id: number?): { ClientState.FirstOption }?
+		local opts = if id ~= nil then m.firstOptions[id] else nil
+		if opts == nil then
+			return nil
+		end
+		local out: { ClientState.FirstOption } = {}
+		for _, o in opts do
+			table.insert(out, { cell = o.cell, kind = o.kind })
+		end
+		return out
+	end
+
 	local function infoFor(player: Player): ClientState.Info
 		local nations: { ClientState.NationInfo } = {}
 		for _, n in m.nations do
@@ -179,7 +192,8 @@ function MatchService.start(firstMap: MapData, loadMap: (mapId: string) -> MapDa
 				then { psid = game.PrivateServerId, code = privateCode }
 				else nil,
 			tutorialStep = if m.rules.tutorial then m.tutorialStep else nil, -- «Обучение» (§5.5)
-			firstTarget = if id ~= nil then m.firstTarget[id] else nil, -- §15ь Л5: первая цель игрока
+			firstTarget = if id ~= nil then m.firstTarget[id] else nil, -- §15ь Л5, Л7: выбранная первая цель
+			firstOptions = firstOptionsOf(m, id), -- §15ь Л7: два варианта первого города
 			server = if settings ~= nil
 				then {
 					settings = settings,

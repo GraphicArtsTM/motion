@@ -147,6 +147,12 @@ function Intents.parse(kind: any, payload: any): (Types.Intent?, string?)
 		return { kind = "endSolo" }, nil
 	elseif kind == "pickDone" then
 		return { kind = "pickDone" }, nil
+	elseif kind == "firstChoice" then
+		local cell = payload.cell
+		if not isInt(cell) or cell < 0 then
+			return nil, "bad cell"
+		end
+		return { kind = "firstChoice", cell = cell }, nil
 	elseif kind == "transfer" then
 		local target = payload.target
 		if not isInt(target) or target <= 0 then

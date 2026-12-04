@@ -239,6 +239,7 @@ export type Intent =
 	| TaskSkipIntent
 	| EndSoloIntent
 	| PickDoneIntent
+	| FirstChoiceIntent
 	| RebelIntent
 	| TransferIntent
 	| EmbargoIntent
@@ -334,6 +335,7 @@ export type DistrustIntent = { kind: "distrust", target: NationId } -- §15у: �
 export type TaskSkipIntent = { kind: "taskSkip" } -- §15й Й1: пропустить задачу матча
 export type EndSoloIntent = { kind: "endSolo" } -- §15й Й5: «Новый матч» после выбывания (один человек в матче)
 export type PickDoneIntent = { kind: "pickDone" } -- §15ь Л6: «НАЧАТЬ» — все люди выбрали столицу
+export type FirstChoiceIntent = { kind: "firstChoice", cell: number } -- §15ь Л7: выбор первого города из двух
 export type RebelIntent = { kind: "rebel" }
 -- Флот (§6.12, этап 7б-1).
 export type ShipKind = "Transport" | "Destroyer"

@@ -459,8 +459,16 @@ local function runSession(mapId: string, resync: boolean)
 	local taskCard = TaskCard.new(hudGui, view.canvas, cs, map, provinces, lang, send, function(cell: number)
 		toFront(cell % map.width + 0.5, cell // map.width + 0.5)
 	end, { percent = hud.percent, setPercent = hud.setPercent }) -- §15ь Л6: «Отправишь X из Y», «Поставить N%»
-	-- §15ь Л5: первая цель — кольцо у ближайшего ничьего города, новичку — пульс кнопки атаки.
-	local targetGuide = TargetGuide.new(hudGui, view.canvas, cs, map, provinces, lang)
+	-- §15ь Л5, Л7: первый город — два варианта на карте с кнопкой шага, план партии; новичку — пульс кнопки атаки.
+	local targetGuide = TargetGuide.new(hudGui, view.canvas, cs, map, provinces, lang, {
+		send = send,
+		percent = hud.percent,
+		setPercent = hud.setPercent,
+		hireInfantry = function()
+			forcesPanel.hire(table.find(Types.LandUnits, "Infantry") or 1)
+		end,
+		pickBuild = build.pick,
+	})
 	-- §15ф Ф2: панель «АТАКИ» справа (свои и на вас) и фишки своих атак над полосой.
 	local attackPanel = AttackPanel.new(hudGui, cs, lang, send, function(cell: number)
 		toFront(cell % map.width + 0.5, cell // map.width + 0.5)

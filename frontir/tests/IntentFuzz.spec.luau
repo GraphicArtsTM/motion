@@ -63,6 +63,7 @@ local KINDS = {
 	"taskSkip",
 	"endSolo",
 	"pickDone",
+	"firstChoice",
 	"transfer",
 	"embargo",
 	"vote",

@@ -68,8 +68,11 @@ export type Info = {
 	server: ServerInfo?, -- частный сервер (§5.4)
 	invite: InviteInfo?, -- §15ъ: что вписать в приглашение друзьям (сервер матча)
 	tutorialStep: number?, -- «Обучение» (§5.5): текущий шаг
-	firstTarget: number?, -- §15ь Л5: первая цель игрока (клетка ничьего города)
+	firstTarget: number?, -- §15ь Л5, Л7: выбранная первая цель (клетка ничьего города)
+	firstOptions: { FirstOption }?, -- §15ь Л7: два варианта первого города
 }
+
+export type FirstOption = { cell: number, kind: "coast" | "inland" } -- §15ь Л7: у моря / в глубине суши
 
 export type InviteInfo = { psid: string, code: string? } -- §15ъ: сервер матча и код своего матча
 export type ServerInfo = { settings: ServerSettings.Settings, isOwner: boolean, code: string? } -- code — свой матч (§15л ч.4)
@@ -355,7 +358,8 @@ export type ClientState = {
 	travelAt: number,
 	profile: ProfileInfo?, -- профиль (§11.2)
 	tutorialStep: number?, -- «Обучение» (§5.5)
-	firstTarget: number?, -- §15ь Л5: первая цель (ближайший ничей город)
+	firstTarget: number?, -- §15ь Л5, Л7: выбранная первая цель
+	firstOptions: { FirstOption }, -- §15ь Л7: варианты первого города (пусто — нет)
 	leaders: LeadersInfo?, -- таблицы лидеров (§11.5)
 	rules: Modes.Rules,
 	speed: number, -- темп игрового времени: Match.Speed × режим («Блиц» — ×2)
@@ -552,6 +556,7 @@ function ClientState.new(width: number, height: number): ClientState
 		travel = nil,
 		travelReason = nil,
 		travelAt = 0,
+		firstOptions = {},
 		profile = nil,
 		leaders = nil,
 		rules = Modes.rules("Ffa"),
@@ -883,6 +888,15 @@ function ClientState.applyInfo(cs: ClientState, info: Info, now: number): boolea
 	cs.invite = info.invite
 	cs.tutorialStep = info.tutorialStep
 	cs.firstTarget = if type(info.firstTarget) == "number" then info.firstTarget else nil
+	local opts: { FirstOption } = {}
+	if type(info.firstOptions) == "table" then
+		for _, o in info.firstOptions do
+			if type(o) == "table" and type(o.cell) == "number" and (o.kind == "coast" or o.kind == "inland") then
+				table.insert(opts, { cell = o.cell, kind = o.kind })
+			end
+		end
+	end
+	cs.firstOptions = opts
 	cs.floodAt = now
 	local mode = info.mode
 	if mode ~= nil then

@@ -145,7 +145,7 @@ export type MatchEvent =
 	| { kind: "boost", nation: number, boost: string, cell: number? } -- буст магазина (§11.1)
 	| { kind: "arsenal", nation: number, item: string, cell: number? } -- предмет Арсенала (§15л ч.6)
 	| { kind: "tutorial", nation: number, step: number, auto: boolean? } -- «Обучение» (§5.5): шаг пройден
-	| { kind: "targetTaken", nation: number, cell: number } -- §15ь Л5: первая цель взята
+	| { kind: "targetTaken", nation: number, cell: number, plan: ("coast" | "inland")? } -- §15ь Л5, Л7: первая цель взята (план)
 	| { kind: "tutorialDone", nation: number }
 	| { kind: "intel", nation: number, target: number }
 	-- Генералы (§6.15, этап 7в-2): применена способность (target — держава в клетке цели, 0 — нет)
@@ -366,7 +366,9 @@ export type Match = {
 	tutorialStep: number, -- «Обучение» (§5.5): текущий шаг (1..6), 7 — пройдено
 	tutorialStart: number, -- клеток игрока на старте (для шага «Расширение»)
 	manualPick: { [number]: boolean }, -- §15ь Л5: кто выбрал столицу сам (а не автоподбором)
-	firstTarget: { [number]: number }, -- §15ь Л5: первая цель игрока — ближайший ничей город
+	firstTarget: { [number]: number }, -- §15ь Л5, Л7: выбранная первая цель игрока (клетка ничьего города)
+	firstOptions: { [number]: { FirstTarget.Option } }, -- §15ь Л7: два варианта первого города (прибрежный, в глубине)
+	firstDone: { [number]: boolean }, -- §15ь Л7: варианты уже показывались (город взят или время вышло)
 	settings: ServerSettings.Settings?, -- настройки частного сервера (§5.4); nil — обычный сервер
 	-- Магазин и профиль (§11.1, §11.2, этап 9а): перки геймпассов, бусты за матч, открытые генералы.
 	perks: { [number]: Shop.Perks },
@@ -557,6 +559,8 @@ function MatchSim.new(map: MapData, seed: number): Match
 		tutorialStart = 0,
 		manualPick = {},
 		firstTarget = {},
+		firstOptions = {},
+		firstDone = {},
 		settings = nil,
 		perks = {},
 		boostsUsed = {},
@@ -993,23 +997,58 @@ local function stepTutorial(m: Match)
 	end
 end
 
--- §15ь Л5: первая цель державы n — ближайший ничей город от столицы (nil — нет в пределах поиска).
-function MatchSim.findTarget(m: Match, n: Nation)
-	local cap = n.capital
-	local cell = if cap ~= nil and n.alive
-		then FirstTarget.find(m.grid, m.map, n.id, cap, Config.Tutorial.Target.SearchCells)
-		else nil
-	if m.firstTarget[n.id] ~= cell then
-		if cell ~= nil then
-			m.firstTarget[n.id] = cell
-		else
-			m.firstTarget[n.id] = nil
-		end
-		m.infoDirty = true
-	end
+-- §15ь Л7: прибрежный город — в его провинции есть причал (можно строить порт).
+local function coastal(m: Match, cell: number): boolean
+	return m.sea.docks[MapData.getProvince(m.map, cell)] ~= nil
 end
 
--- Нужна ли ещё первая цель: в обучении — до шага «Город», в обычном матче — первые Target.GuideSec секунд.
+-- §15ь Л7: два варианта первого города державы n (пусто — нет в пределах поиска). Выбранная цель остаётся, только
+-- пока она среди вариантов.
+function MatchSim.findTarget(m: Match, n: Nation)
+	local cap = n.capital
+	local opts: { FirstTarget.Option } = {}
+	if cap ~= nil and n.alive then
+		local cfg = Config.Tutorial.Target
+		opts = FirstTarget.options(m.grid, m.map, n.id, cap, cfg.SearchCells, function(c: number)
+			return coastal(m, c)
+		end, cfg.OtherKindMul)
+	end
+	local chosen = m.firstTarget[n.id]
+	local keep = false
+	for _, o in opts do
+		keep = keep or o.cell == chosen
+	end
+	if not keep then
+		m.firstTarget[n.id] = nil
+	end
+	if #opts > 0 then
+		m.firstOptions[n.id] = opts
+	else
+		m.firstOptions[n.id] = nil
+	end
+	m.infoDirty = true
+end
+
+-- Вариант первого города державы id в клетке cell (или рядом — не дальше snap клеток); nil — не вариант.
+function MatchSim.firstOptionAt(m: Match, id: number, cell: number, snap: number): FirstTarget.Option?
+	local opts = m.firstOptions[id]
+	if opts == nil then
+		return nil
+	end
+	local w = m.grid.width
+	local best: FirstTarget.Option? = nil
+	local bestD = math.huge
+	for _, o in opts do
+		local dx, dy = o.cell % w - cell % w, o.cell // w - cell // w
+		local d = math.max(math.abs(dx), math.abs(dy))
+		if d <= snap and d < bestD then
+			best, bestD = o, d
+		end
+	end
+	return best
+end
+
+-- Нужны ли ещё варианты: в обучении — до шага «Город», в обычном матче — первые Target.GuideSec секунд.
 local function targetWanted(m: Match): boolean
 	if m.rules.tutorial then
 		local city = table.find(Config.Tutorial.Steps, "city") or 0
@@ -1018,23 +1057,61 @@ local function targetWanted(m: Match): boolean
 	return m.time < Config.Tutorial.Target.GuideSec
 end
 
--- Цель взята игроком — событие и снять; взята другим — искать новую; время вышло — снять.
+local function dropTarget(m: Match, id: number)
+	m.firstOptions[id] = nil
+	m.firstTarget[id] = nil
+	m.firstDone[id] = true
+	m.infoDirty = true
+end
+
+-- Через Target.ChoiceDelaySec — варианты каждому человеку; вариант взят игроком — событие с планом и снять; взят
+-- другим — искать заново; время вышло или держава выбыла — снять.
 local function stepTargets(m: Match)
-	if next(m.firstTarget) == nil then
+	if m.phase ~= "Play" then
 		return
 	end
 	local wanted = targetWanted(m)
-	for id, cell in m.firstTarget do
+	-- Поиск — до Target.SearchPerTick держав за тик (много людей в матче — без рывка в один тик).
+	local budget = Config.Tutorial.Target.SearchPerTick
+	if wanted and m.time >= Config.Tutorial.Target.ChoiceDelaySec then
+		for _, n in m.nations do
+			if budget <= 0 then
+				break
+			end
+			if not n.isBot and n.alive and not m.firstDone[n.id] and m.firstOptions[n.id] == nil then
+				budget -= 1
+				MatchSim.findTarget(m, n)
+				if m.firstOptions[n.id] == nil then
+					m.firstDone[n.id] = true -- поблизости ничейных городов нет
+				end
+			end
+		end
+	end
+	for id, opts in m.firstOptions do
 		local n = m.nations[id]
-		local owner = Grid.getOwner(m.grid, cell)
-		if n == nil or not n.alive or not wanted then
-			m.firstTarget[id] = nil
-			m.infoDirty = true
-		elseif owner == id then
-			table.insert(m.events, { kind = "targetTaken", nation = id, cell = cell })
-			m.firstTarget[id] = nil
-			m.infoDirty = true
-		elseif owner ~= 0 or not Grid.isCity(m.grid, cell) then
+		if n == nil or not n.alive then
+			dropTarget(m, id)
+			continue
+		end
+		local taken: FirstTarget.Option? = nil
+		local lost = false
+		for _, o in opts do
+			local owner = Grid.getOwner(m.grid, o.cell)
+			if owner == id then
+				taken = o
+				break
+			elseif owner ~= 0 or not Grid.isCity(m.grid, o.cell) then
+				lost = true
+			end
+		end
+		if taken ~= nil then
+			-- Взят раньше, чем снимаем по времени или шагу обучения (шаг «Город» засчитывается в том же тике).
+			table.insert(m.events, { kind = "targetTaken", nation = id, cell = taken.cell, plan = taken.kind })
+			dropTarget(m, id)
+		elseif not wanted then
+			dropTarget(m, id)
+		elseif lost and budget > 0 then
+			budget -= 1
 			MatchSim.findTarget(m, n)
 		end
 	end
@@ -1473,11 +1550,6 @@ function MatchSim.finishPick(m: Match)
 			end
 		end
 	end
-	for _, n in order do
-		if not n.isBot then
-			MatchSim.findTarget(m, n)
-		end
-	end
 	m.phase = "Play"
 	m.phaseLeft = 0
 	m.time = 0
@@ -1752,6 +1824,19 @@ function MatchSim.applyIntent(m: Match, nationId: number, intent: Types.Intent):
 		end
 		Commanders.choose(m.commanders, nationId, intent.commander)
 		m.infoDirty = true
+		return true, nil
+	end
+
+	if intent.kind == "firstChoice" then
+		-- §15ь Л7: выбор первого города из двух вариантов (передумать можно, пока не взят).
+		local o = if m.phase == "Play" then MatchSim.firstOptionAt(m, nationId, intent.cell, 0) else nil
+		if o == nil then
+			return false, "notOption"
+		end
+		if m.firstTarget[nationId] ~= o.cell then
+			m.firstTarget[nationId] = o.cell
+			m.infoDirty = true
+		end
 		return true, nil
 	end
 
@@ -2204,6 +2289,14 @@ function MatchSim.applyIntent(m: Match, nationId: number, intent: Types.Intent):
 	then
 		Forces.merge(n.home, forces)
 		return false, "noUnits"
+	end
+	if target == 0 and focus ~= nil then
+		-- §15ь Л7: атака рядом с вариантом первого города — это и есть выбор.
+		local o = MatchSim.firstOptionAt(m, nationId, focus, Config.Tutorial.Target.SnapCells)
+		if o ~= nil and m.firstTarget[nationId] ~= o.cell then
+			m.firstTarget[nationId] = o.cell
+			m.infoDirty = true
+		end
 	end
 	if existing ~= nil then
 		existing.troops += troops

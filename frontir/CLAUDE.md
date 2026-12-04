@@ -499,6 +499,12 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   (соседи только среди выбранных, `pending`, оценка — лишь когда все места известны, город, море `Start.SeaCells`,
   суша `RoomWide / RoomTight`) → `MapTooltip.pickInfo` (кеш на клетку); «НАЧАТЬ» — кнопка `PickStart` в баннере
   `MatchHud` → намерение `pickDone` (`MatchSim.allHumansPicked`).
+- §15ь Л7 первый город — выбор (заменил одну цель Л5): `FirstTarget.options(..., isCoast, otherMul)` (у моря — причал
+  провинции `m.sea.docks`), сервер — `MatchSim.findTarget` (варианты в `m.firstOptions`, выбранный — `m.firstTarget`,
+  `m.firstDone`), `stepTargets` (с `ChoiceDelaySec`, `SearchPerTick` за тик; взят — `targetTaken` с `plan`),
+  `firstOptionAt` (выбор: намерение `firstChoice`, атака в `SnapCells`) → `firstOptions` в info → `cs.firstOptions`.
+  Шаг у города — чистый `NextStep.pick` / `nearOwn`; клиент — `UI/TargetGuide` (рамки `TargetA/B`, `TargetPlan` на
+  canvas, кнопки шлют `firstChoice` + атака / найм / стройка через `deps` из `Main.client`). Тесты — `FirstChoice.spec`.
 
 ## Звук и музыка (этап 10б)
 - Файлы звуков генерирует `tools/sfx_gen` (`tools/lib/Synth`, `tools/lib/SoundBank`) в `assets/audio`; в игру —
