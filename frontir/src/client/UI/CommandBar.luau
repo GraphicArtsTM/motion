@@ -70,7 +70,12 @@ export type Deps = {
 	buildIcon: (parent: Instance, kind: string, color: Color3) -> Frame,
 	shop: () -> (),
 	-- §15л ч.6 Арсенал: взятый в бой предмет (nil — нет), применён ли; применить.
-	arsenal: { info: () -> (string?, boolean), use: () -> (), icons: { [string]: string } },
+	arsenal: {
+		info: () -> (string?, boolean),
+		use: () -> (),
+		aiming: () -> boolean, -- ждём нажатия на карту (предмет с целью)
+		icons: { [string]: string },
+	},
 }
 
 export type CommandBar = {
@@ -600,6 +605,7 @@ function CommandBar.new(gui: ScreenGui, _cs: ClientState, lang: Strings.Lang, de
 		arsenalIcons[key] = f
 	end
 	Session.connect(arsenalButton.Activated, deps.arsenal.use)
+	local arsenalStroke = arsenalButton:FindFirstChildOfClass("UIStroke")
 
 	-- 8. Магазин.
 	local shopButton, shopSlot = MenuKit.tile(root, "Shop", t("bar.shop"), contentH, 14)
@@ -650,7 +656,12 @@ function CommandBar.new(gui: ScreenGui, _cs: ClientState, lang: Strings.Lang, de
 	-- §15ь Л9: ЛЮДИ · ДОМА · ДЕНЬГИ · АТАКА | НАЙМ · «Строить» · Арсенал (если есть); разделители по 1 px.
 	local function pcWidths(): (number, number)
 		local first = PEOPLE_W + HOME_W + MONEY_W + ATTACK_W + 3 + 6 * GAP
-		local second = slotsW(hireShown) + BUILD_W + 1 + 2 * GAP + (if arsenalShown then SHOP_W + GAP else 0)
+		local second = slotsW(hireShown)
+			+ BUILD_W
+			+ 1
+			+ 3 * GAP
+			+ SHOP_W -- живой тест 04.12.2026: Магазин снова на полосе
+			+ (if arsenalShown then SHOP_W + GAP else 0)
 		local natural = first + 1 + 2 * GAP + second + 2 * PAD + 4
 		return natural, math.max(first, second) + 2 * PAD + 4
 	end
@@ -701,7 +712,7 @@ function CommandBar.new(gui: ScreenGui, _cs: ClientState, lang: Strings.Lang, de
 		troopsTab.Visible = p
 		buildTab.Visible = true
 		buildTab.Size = UDim2.fromOffset(if p then PHONE_TAB_W else BUILD_W, contentH)
-		shopButton.Visible = p -- §15ь Л9: на компьютере Магазин — в меню «≡»
+		shopButton.Visible = true -- живой тест 04.12.2026: и на компьютере (и в «≡»)
 		-- Клавиша в уголке клетки на телефоне не нужна.
 		for _, s in hireSlots do
 			s.badge.Visible = not p
@@ -761,8 +772,8 @@ function CommandBar.new(gui: ScreenGui, _cs: ClientState, lang: Strings.Lang, de
 			placeRows()
 		end
 		local item, used = deps.arsenal.info()
-		-- §15ь Л9: на компьютере Арсенал — только пока взятый в бой предмет не применён.
-		local showArsenal = item ~= nil and (phone or not used)
+		-- Живой тест 04.12.2026: Арсенал виден, пока предмет взят в бой; применён — тусклый; ждём цель — золотая рамка.
+		local showArsenal = item ~= nil
 		arsenalButton.Visible = showArsenal
 		if showArsenal ~= arsenalShown then
 			arsenalShown = showArsenal
@@ -773,6 +784,11 @@ function CommandBar.new(gui: ScreenGui, _cs: ClientState, lang: Strings.Lang, de
 		end
 		arsenalButton.BackgroundTransparency = if used then 0.6 else 0
 		arsenalButton.AutoButtonColor = not used
+		if arsenalStroke ~= nil then
+			local aiming = deps.arsenal.aiming()
+			arsenalStroke.Color = if aiming then Theme.Colors.Gold else Theme.Colors.PanelBorder
+			arsenalStroke.Thickness = if aiming then 3 else 2
+		end
 		if not on then
 			tip.Visible = false
 			return
@@ -858,13 +874,11 @@ function CommandBar.new(gui: ScreenGui, _cs: ClientState, lang: Strings.Lang, de
 				elseif info.needLevel ~= nil then string.format(t("bar.lockLevel"), info.needLevel :: number)
 				else "$" .. Strings.formatInt(info.cost)
 			queueBadges[k].Text = if info.queued > 0 then string.format(t("bar.queued"), info.queued) else ""
-			dim(s, not info.affordable)
-			-- §15ь Л9: на компьютере — пехота и открытые казармами юниты (клавиши работают всегда).
-			local open = k == 1 or (info.needLevel == nil and info.pathLevel == nil) or info.queued > 0
-			s.button.Visible = phone or open
-			if s.button.Visible then
-				shown += 1
-			end
+			-- Живой тест 04.12.2026: все юниты видны всегда; закрытые — тусклые, причина — на клетке.
+			local locked = info.needLevel ~= nil or info.pathLevel ~= nil
+			dim(s, locked or not info.affordable)
+			s.button.Visible = true
+			shown += 1
 		end
 		if not phone and shown ~= hireShown then
 			hireShown = shown

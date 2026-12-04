@@ -583,7 +583,17 @@ local function runSession(mapId: string, resync: boolean)
 	local function useArsenal()
 		local p = cs.profile
 		local a = if p ~= nil then p.arsenal else nil
-		if a == nil or a.loadout == nil or a.used then
+		if arsenalTarget then
+			-- Живой тест 04.12.2026: повторное нажатие на плитку — отмена выбора цели.
+			arsenalTarget = false
+			hud.toast(Strings.get("arsenal.cancel", lang))
+			return
+		end
+		if a == nil or a.loadout == nil then
+			return
+		end
+		if a.used then
+			hud.toast(Strings.get("reject.arsenalUsed", lang)) -- нажатие не проходит молча
 			return
 		end
 		local it = Config.Arsenal.Items[a.loadout]
@@ -1262,6 +1272,9 @@ local function runSession(mapId: string, resync: boolean)
 				return a.loadout, a.used
 			end,
 			use = useArsenal,
+			aiming = function(): boolean
+				return arsenalTarget
+			end,
 			icons = ArsenalPanel.Icons,
 		},
 	})

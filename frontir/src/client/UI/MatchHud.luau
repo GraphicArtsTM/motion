@@ -1093,6 +1093,25 @@ function MatchHud.new(
 				else
 					toast(string.format(Strings.get(if e.on then "event.blockade" else "event.blockadeOff", lang), a))
 				end
+			-- Живой тест 04.12.2026: свой Арсенал применён — что дал (раньше нажатие проходило молча).
+			elseif e.kind == "arsenal" and e.nation == cs.myNation then
+				local item = tostring(e.item)
+				local it = (Config.Arsenal.Items :: any)[item]
+				local detail = Strings.get("arsenal.done." .. item, lang)
+				if item == "Reinforce" then
+					detail = string.format(detail, Strings.formatInt(math.floor(tonumber(e.amount) or 0)))
+				elseif item == "Convoy" and it ~= nil then
+					detail = string.format(detail, Strings.formatInt(it.money), Strings.formatInt(it.oil))
+				elseif item == "Jammer" and it ~= nil then
+					detail = string.format(detail, it.sec)
+				end
+				toast(
+					string.format(
+						Strings.get("event.arsenal", lang),
+						Strings.get("arsenal.item." .. item, lang),
+						detail
+					)
+				)
 			-- Буст магазина (§11.1): видят все — честно.
 			elseif e.kind == "boost" then
 				toast(

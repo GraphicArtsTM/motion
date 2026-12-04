@@ -3716,6 +3716,17 @@ local TABLE: { [string]: Entry } = {
 	["reject.noTarget"] = { ru = "Рядом нет целей врага", en = "No enemy targets nearby" },
 	["reject.locked"] = { ru = "Генерал ещё не открыт", en = "Commander not unlocked yet" },
 	["event.boost"] = { ru = "%s: буст «%s»", en = "%s: boost “%s”" },
+	-- Живой тест 04.12.2026: Арсенал применён — что дал.
+	["event.arsenal"] = { ru = "Арсенал: %s — %s", en = "Arsenal: %s — %s" },
+	["arsenal.done.Reinforce"] = { ru = "+%s силы дома", en = "+%s strength at home" },
+	["arsenal.done.Convoy"] = { ru = "+$%s и +%s нефти", en = "+$%s and +%s oil" },
+	["arsenal.done.HqReserve"] = {
+		ru = "способности генерала готовы",
+		en = "general abilities ready",
+	},
+	["arsenal.done.Barrage"] = { ru = "удар по фронту врага", en = "strike on the enemy front" },
+	["arsenal.done.Jammer"] = { ru = "ПВО врага молчит %d с", en = "enemy air defense silent %d s" },
+	["arsenal.cancel"] = { ru = "Цель Арсенала отменена", en = "Arsenal target cancelled" },
 	["mapVote.title"] = { ru = "Карта следующего матча", en = "Map of the next match" },
 	["mapVote.current"] = { ru = "текущая", en = "current" },
 	["dev.map"] = { ru = "Карта: %s", en = "Map: %s" },

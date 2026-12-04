@@ -801,10 +801,12 @@ function MatchSim.useArsenal(m: Match, id: number, cell: number?): (boolean, str
 	local n = m.nations[id]
 	local key = m.arsenal[id]
 	local it = Config.Arsenal.Items[key]
+	local amount: number? = nil -- что дал предмет (для строки в ленте)
 	if key == "Reinforce" then
 		local power = Forces.total(n.home) + Forces.total(MatchSim.frontForces(m, id))
 		local infantry = Forces.kindIndex("Infantry") :: number
-		Forces.add(n.home, infantry, math.max(it.minStrength, power * it.powerShare), it.xp)
+		amount = math.max(it.minStrength, power * it.powerShare)
+		Forces.add(n.home, infantry, amount :: number, it.xp)
 	elseif key == "Convoy" then
 		n.money += it.money
 		n.oil += it.oil
@@ -840,7 +842,7 @@ function MatchSim.useArsenal(m: Match, id: number, cell: number?): (boolean, str
 		end
 	end
 	m.arsenalUsed[id] = true
-	table.insert(m.events, { kind = "arsenal", nation = id, item = key, cell = cell })
+	table.insert(m.events, { kind = "arsenal", nation = id, item = key, cell = cell, amount = amount })
 	return true, nil
 end
 

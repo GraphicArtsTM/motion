@@ -517,7 +517,9 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   `HudFocus.pick(..., { opening })`; камера). Новая группа HUD, которая на старте мешает, — свернуть так же в
   `openingTick`; новая карточка, нужная на старте, — в `Config.Opening.Cards`.
 - §15ь Л9 короткая полоса: `CommandBar` на ПК — People · Home · Money · Attack · Hire · кнопка `BuildTab` («СТРОИТЬ»);
-  клетки зданий — ящиком `BarDrawer` и на ПК (ставит `aboveBar`), лишние юниты найма скрыты до казарм, Магазин — в «≡»,
+  клетки зданий — ящиком `BarDrawer` и на ПК (ставит `aboveBar`); после живого теста 04.12 — Магазин и на ПК, все юниты
+  найма видны (закрытые тусклые), Арсенал виден до конца матча (`deps.arsenal.aiming` — золотая рамка, лента — событие
+  `arsenal` в `MatchHud`),
   размеры — `Render.CommandBar.CaptionPx / ValuePx`. Приказ у цели — чистый `OrderPreview` (`compute`, `fromClient`):
   первая строка `MapTooltip` на ничьей земле и надпись `FeedbackLayer.sent(..., order)` из `onSent` в `Main.client`.
 - §15ь Л10: окно державы — компактная карточка сбоку (`NationWindow`, рамка `DeclareWar`, место — `aboveBar`,

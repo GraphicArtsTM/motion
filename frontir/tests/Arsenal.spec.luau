@@ -82,6 +82,11 @@ T.describe("Арсенал (§15л ч.6)", function()
 			local before = n.home[inf].strength
 			T.expect((MatchSim.useArsenal(m, 1))).toBe(true)
 			T.expect(n.home[inf].strength - before >= Config.Arsenal.Items.Reinforce.minStrength - 1e-6).toBe(true)
+			-- Живой тест 04.12.2026: событие говорит, что дал предмет (строка в ленте «+N силы дома»).
+			local ev: any = m.events[#m.events]
+			T.expect(ev.kind).toBe("arsenal")
+			T.expect(ev.item).toBe("Reinforce")
+			T.expect(math.abs(ev.amount - (n.home[inf].strength - before)) < 1e-6).toBe(true)
 			T.expect(select(2, MatchSim.useArsenal(m, 1))).toBe("arsenalUsed")
 
 			local m2 = played()
