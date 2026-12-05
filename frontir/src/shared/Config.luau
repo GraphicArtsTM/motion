@@ -232,7 +232,7 @@ Config.Shop = {
 			medals = 0,
 		},
 		Weekly2 = {
-			id = 0,
+			id = 3739824372,
 			price = 99,
 			weekly = true,
 			stock = { Squadron = 1, AirWing = 1 },
@@ -241,7 +241,7 @@ Config.Shop = {
 			medals = 0,
 		},
 		Weekly3 = {
-			id = 0,
+			id = 3739824388,
 			price = 99,
 			weekly = true,
 			stock = { Guards = 1, AirWing = 1 },
@@ -250,7 +250,7 @@ Config.Shop = {
 			medals = 0,
 		},
 		Weekly4 = {
-			id = 0,
+			id = 3739824400,
 			price = 99,
 			weekly = true,
 			stock = { Airstrike = 1, Mobilize = 1 },
