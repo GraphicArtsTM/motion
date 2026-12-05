@@ -3309,10 +3309,6 @@ local TABLE: { [string]: Entry } = {
 		ru = "СВЕРХДЕРЖАВА · фронт +%d%% · потери −%d%%",
 		en = "SUPERPOWER · front +%d%% · losses −%d%%",
 	},
-	["shop.crateFreeOnly"] = { -- живой тест 04.12.2026: к релизу ящики не продаются
-		ru = "Ящики не продаются — только бесплатно.",
-		en = "Crates are not sold — free only.",
-	},
 	["shop.crateRestricted"] = {
 		ru = "Недоступно в вашем регионе (правила Roblox о платных случайных наградах)",
 		en = "Not available in your region (Roblox rules on paid random items)",

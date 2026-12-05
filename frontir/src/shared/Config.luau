@@ -221,24 +221,42 @@ Config.Shop = {
 		PathPremium = { id = 3734924202, price = 399, premiumPath = true, tokens = 0, medals = 0 },
 		-- §15я Я1: дешевле частей в каждую неделю; §15ъ цены под рынок: 99 (было 119).
 		-- Живой тест 04.12.2026: у каждого состава недели — свой товар (чек выдаёт то, что показали, даже если
-		-- обработан уже на другой неделе). Состав — в самом наборе; порядок недель — WeeklyOffers. Без ящиков.
+		-- обработан уже на другой неделе). Состав — в самом наборе; порядок недель — WeeklyOffers.
 		Weekly = {
 			id = 3734924217,
 			price = 99,
 			weekly = true,
 			stock = { Guards = 1, Airstrike = 1 },
-			tokens = 1,
-			medals = 300,
+			crates = 1,
+			tokens = 0,
+			medals = 0,
 		},
-		Weekly2 = { id = 0, price = 99, weekly = true, stock = { Squadron = 1, AirWing = 1 }, tokens = 1, medals = 300 },
-		Weekly3 = { id = 0, price = 99, weekly = true, stock = { Guards = 1, AirWing = 1 }, tokens = 2, medals = 0 },
+		Weekly2 = {
+			id = 0,
+			price = 99,
+			weekly = true,
+			stock = { Squadron = 1, AirWing = 1 },
+			crates = 1,
+			tokens = 0,
+			medals = 0,
+		},
+		Weekly3 = {
+			id = 0,
+			price = 99,
+			weekly = true,
+			stock = { Guards = 1, AirWing = 1 },
+			crates = 0,
+			tokens = 2,
+			medals = 0,
+		},
 		Weekly4 = {
 			id = 0,
 			price = 99,
 			weekly = true,
 			stock = { Airstrike = 1, Mobilize = 1 },
-			tokens = 2,
-			medals = 600,
+			crates = 2,
+			tokens = 0,
+			medals = 0,
 		},
 		-- §15я Я2: премиум + уровни, уровни, ускоритель опыта, разовый набор оформления (эксклюзив магазина).
 		PathPremiumPlus = { id = 3734924231, price = 599, premiumPath = true, levels = 10, tokens = 0, medals = 0 },
@@ -520,10 +538,6 @@ Config.Tutorial = {
 -- §11.3 Ящики снабжения: веса наград (шансы видны в окне до покупки) и гарантия джекпота.
 Config.Crates = {
 	Pity = 10, -- не позже этого ящика подряд без джекпота — джекпот
-	-- Живой тест 04.12.2026: к релизу платных случайных наград нет. false — ящики за Robux не продаются, а ящики из
-	-- платного (премиум-дорога «Пути», её бонус, старые чеки наборов ящиков) — фиксированная награда Restricted.
-	-- Бесплатные ящики (ежедневная награда, бесплатная дорога) — как есть, шансы в окне.
-	PaidRandom = false,
 	-- Где платные случайные награды запрещены (PolicyService): ящик за Robux → эта фиксированная награда.
 	Restricted = { medals = 300, tokens = 1 },
 	Table = {

@@ -334,7 +334,13 @@ function MatchService.start(firstMap: MapData, loadMap: (mapId: string) -> MapDa
 			-- Живой тест 04.12.2026: key — товар этого состава (окно покупает именно его).
 			weekly = {
 				key = Shop.weeklyKey(now),
-				offer = Shop.weeklyOffer(now) :: any,
+				offer = (function(): { [string]: any }
+					local o = Shop.weeklyOffer(now)
+					return Profile.paidReward(
+						{ medals = o.medals, tokens = o.tokens, crates = o.crates, stock = o.stock },
+						d.noPaidRandom
+					) :: any
+				end)(),
 				left = Shop.weekLeft(now),
 				endsAt = now + Shop.weekLeft(now),
 			},

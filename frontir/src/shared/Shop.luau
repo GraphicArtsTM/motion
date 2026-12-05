@@ -66,7 +66,7 @@ function Shop.week(unixTime: number): number
 	return math.floor((unixTime - Config.Modes.WeekStartUnix) / (7 * 86400))
 end
 
-export type WeeklyOffer = { key: string, stock: { [string]: number }, tokens: number, medals: number }
+export type WeeklyOffer = { key: string, stock: { [string]: number }, crates: number, tokens: number, medals: number }
 
 -- Ключ набора недели (по кругу Config.Shop.WeeklyOffers; набор без id продукта пропускается — его ещё нельзя купить).
 -- Живой тест 04.12.2026: чек начисляет состав своего товара, а не «текущей недели» на момент обработки.
@@ -93,7 +93,13 @@ end
 function Shop.weeklyOffer(unixTime: number): WeeklyOffer
 	local key = Shop.weeklyKey(unixTime)
 	local pack = (Config.Shop.Packs :: any)[key]
-	return { key = key, stock = pack.stock or {}, tokens = pack.tokens or 0, medals = pack.medals or 0 }
+	return {
+		key = key,
+		stock = pack.stock or {},
+		crates = pack.crates or 0,
+		tokens = pack.tokens or 0,
+		medals = pack.medals or 0,
+	}
 end
 
 -- Секунд до смены недели (честный отсчёт, §11.3).
@@ -170,7 +176,9 @@ function Shop.partsPrice(key: string, _unixTime: number): number?
 	elseif Shop.isWeekly(key) then
 		local pack = packs[key]
 		local medalPrice = packs.Medals.price / packs.Medals.medals
-		local sum = (pack.tokens or 0) * tokenPrice + (pack.medals or 0) * medalPrice
+		local sum = (pack.crates or 0) * packs.Crate1.price
+			+ (pack.tokens or 0) * tokenPrice
+			+ (pack.medals or 0) * medalPrice
 		for k, n in pack.stock or {} do
 			sum += boosts[k].price * n
 		end

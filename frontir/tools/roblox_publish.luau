@@ -199,7 +199,7 @@ local PRODUCTS: { Product } = {
 		"Предложение недели · Weekly Offer",
 		99,
 		"shop_weekly",
-		"Гвардия, Авиаудар, жетон, 300 медалей. Guards, Airstrike, token, 300 medals."
+		"Гвардия, Авиаудар и ящик. Guards, Airstrike and a crate."
 	),
 	-- Живой тест 04.12.2026: у каждого состава недели свой товар (чек выдаёт показанный состав).
 	P(
@@ -208,7 +208,7 @@ local PRODUCTS: { Product } = {
 		"Набор недели: флот · Weekly: Fleet",
 		99,
 		"shop_weekly",
-		"Эскадра, Авиакрыло, жетон, 300 медалей. Squadron, Air Wing, token, 300 medals."
+		"Эскадра, Авиакрыло и ящик. Squadron, Air Wing and a crate."
 	),
 	P(
 		"Packs",
@@ -224,7 +224,7 @@ local PRODUCTS: { Product } = {
 		"Набор недели: удар · Weekly: Strike",
 		99,
 		"shop_weekly",
-		"Авиаудар, Мобилизация, 2 жетона, 600 медалей. Airstrike, Mobilize, 2 tokens, 600 medals."
+		"Авиаудар, Мобилизация и 2 ящика. Airstrike, Mobilize and 2 crates."
 	),
 	P(
 		"Packs",

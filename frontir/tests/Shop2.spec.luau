@@ -140,11 +140,10 @@ T.describe("Магазин 2.0: без противоречий (§15я Я1)", f
 				T.expect(parts > cfg.price).toBe(true)
 				T.expect(Shop.saving(cfg.price, parts) > 0).toBe(true)
 			end
-			-- Предложение недели дешевле частей в КАЖДУЮ неделю круга (у каждого состава — свой товар, без ящиков).
+			-- Предложение недели дешевле частей в КАЖДУЮ неделю круга (у каждого состава — свой товар).
 			for _, key in Config.Shop.WeeklyOffers do
 				local cfg = (Config.Shop.Packs :: any)[key]
 				T.expect(cfg.weekly).toBe(true)
-				T.expect(cfg.crates == nil or cfg.crates == 0).toBe(true)
 				T.expect((Shop.partsPrice(key, NOW) :: number) > cfg.price).toBe(true)
 			end
 			T.expect(Shop.saving(100, 90)).toBe(0)
@@ -254,6 +253,7 @@ T.describe("Предложение недели: у каждого состав�
 			for key, n in pack.stock do
 				T.expect(d.stock[key]).toBe(n)
 			end
+			T.expect(d.crates).toBe(pack.crates)
 			T.expect(d.tokens).toBe(pack.tokens)
 			T.expect(d.medals).toBe(pack.medals)
 			-- Новый набор недели W+1 этот чек не закрывает (если он другой).

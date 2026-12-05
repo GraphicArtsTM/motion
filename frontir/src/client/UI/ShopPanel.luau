@@ -432,24 +432,15 @@ function ShopPanel.new(
 	-- Ящики: шансы до покупки, 1 и 5 за Robux, открыть.
 	local crates = offer(win.page("crates"), "shop.Crates", 1, 230, false)
 	crates.title.Text = t("shop.crates")
-	-- Живой тест 04.12.2026: фактические шансы следующего ящика — каждый исход отдельно, с учётом гарантии.
-	local function oddsText(pity: number): string
-		local parts: { string } = {}
-		for _, o in Profile.crateOdds(pity) do
-			local unit = string.match(o.key, "^unit:(.+)$")
-			local name = if unit ~= nil then t("shop." .. unit) else Strings.get("shop.odds." .. o.key, lang)
-			local pct = if o.percent > 0 and o.percent < 10
-				then string.format("%.2g%%", o.percent)
-				else string.format("%.0f%%", o.percent)
-			table.insert(parts, name .. " " .. pct)
-		end
-		return t("shop.odds")
-			.. " "
-			.. table.concat(parts, " · ")
-			.. "\n"
-			.. string.format(t("shop.pity"), Config.Crates.Pity)
+	local oddsParts: { string } = {}
+	for _, o in Profile.crateOdds() do
+		table.insert(oddsParts, string.format("%s %.0f%%", Strings.get("shop.odds." .. o.key, lang), o.percent))
 	end
-	crates.sub.Text = oddsText(0)
+	crates.sub.Text = t("shop.odds")
+		.. " "
+		.. table.concat(oddsParts, " · ")
+		.. "\n"
+		.. string.format(t("shop.pity"), Config.Crates.Pity)
 	setRibbon(crates.ribbon, "Crate5", savingOf("Crate5"))
 	local openCrate = offerButton(crates, t("shop.openCrate"), "good", 1, function()
 		send("openCrate", {})
@@ -593,7 +584,7 @@ function ShopPanel.new(
 			local key = if row.key == "Weekly" then wk else row.key
 			local cfg = packs[key]
 			-- Ящики за Robux там, где платные случайные награды запрещены (PolicyService), не продаются.
-			local blocked = (p.noPaidRandom == true or not Config.Crates.PaidRandom) and (cfg.crates or 0) > 0
+			local blocked = p.noPaidRandom == true and (cfg.crates or 0) > 0 and not cfg.weekly
 			local available = p.packs[key] == true and not blocked
 			local premiumOwned = cfg.premiumPath and premium
 			row.buy.Visible = available
@@ -645,17 +636,13 @@ function ShopPanel.new(
 		-- Ящики.
 		crates.line.Text = string.format(t("shop.crateLine"), p.crates, p.pityLeft)
 		openCrate.Visible = p.crates > 0
-		-- Живой тест 04.12.2026: к релизу ящики за Robux не продаются вовсе (Config.Crates.PaidRandom).
-		local cratesBlocked = p.noPaidRandom == true or not Config.Crates.PaidRandom
-		crates.sub.Text = oddsText(Config.Crates.Pity - p.pityLeft)
+		local cratesBlocked = p.noPaidRandom == true
 		crate1.Visible = not cratesBlocked
 		crate5.Visible = not cratesBlocked
 		crate1.Text = string.format(t("shop.buyCrates"), packs.Crate1.crates, packs.Crate1.price)
 		crate5.Text = string.format(t("shop.buyCrates"), packs.Crate5.crates, packs.Crate5.price)
 		crates.ribbon.Visible = not cratesBlocked and savingOf("Crate5") > 0
-		if not Config.Crates.PaidRandom then
-			crates.sub.Text ..= "\n" .. t("shop.crateFreeOnly")
-		elseif cratesBlocked then
+		if cratesBlocked then
 			crates.sub.Text = t("shop.crateRestricted")
 		end
 
