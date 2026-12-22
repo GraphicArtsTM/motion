@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ClientState = require(Shared:WaitForChild("ClientState"))
 local Config = require(Shared:WaitForChild("Config"))
+local LobbyFill = require(Shared:WaitForChild("LobbyFill"))
 local Strings = require(Shared:WaitForChild("Strings"))
 
 local Logo = require(script.Parent:WaitForChild("Logo"))
@@ -187,7 +188,7 @@ function LobbyScreen.new(
 	head.Text = Strings.get("lobby.waiting", lang)
 	local infoLine = label(card, 17, false, 2)
 	infoLine.TextColor3 = Theme.Colors.Muted
-	-- Квадратики мест: люди — голубые, остальное займут боты.
+	-- Квадратики мест: занятые — голубые (§15ь Л15: свободные занимаются по одному за отсчёт).
 	local seats = Instance.new("Frame")
 	seats.Name = "Seats"
 	seats.BackgroundTransparency = 1
@@ -352,8 +353,17 @@ function LobbyScreen.new(
 				table.insert(humans, if lang == "en" then n.nameEn else n.name)
 			end
 		end
-		-- Места: всего держав в матче (люди + боты), не больше SeatsMax квадратиков.
-		local total = math.clamp(math.max(cs.targetNations, #humans), 1, cfg.SeatsMax)
+		-- Места: всего держав в матче, не больше SeatsMax квадратиков. §15ь Л15: пока идёт отсчёт, свободные
+		-- занимаются по одному (LobbyFill), к концу — все; без отсчёта — только люди.
+		local seatsAll = math.max(cs.targetNations, #humans)
+		local taken = #humans
+		if cs.phase ~= "Waiting" then
+			local left = math.max(0, cs.phaseEndsAt - now)
+			local span = math.max(Config.Match.LobbySec, left)
+			taken = LobbyFill.filled(#humans, seatsAll, 1 - left / span, cs.matchId)
+		end
+		local total = math.clamp(seatsAll, 1, cfg.SeatsMax)
+		local shown = math.min(taken, total)
 		for k = 1, math.max(total, #seatFrames) do
 			local f: Frame? = seatFrames[k]
 			if f == nil and k <= total then
@@ -369,11 +379,11 @@ function LobbyScreen.new(
 			end
 			if f ~= nil then
 				f.Visible = k <= total
-				f.BackgroundColor3 = if k <= #humans then Theme.Colors.Sky else Theme.Colors.Slate
-				f.BackgroundTransparency = if k <= #humans then 0 else 0.4
+				f.BackgroundColor3 = if k <= shown then Theme.Colors.Sky else Theme.Colors.Slate
+				f.BackgroundTransparency = if k <= shown then 0 else 0.4
 			end
 		end
-		playersLine.Text = string.format(Strings.get("lobby.seats", lang), #humans, math.max(cs.targetNations, #humans))
+		playersLine.Text = string.format(Strings.get("lobby.seats", lang), taken, seatsAll)
 			.. (if #humans > 0 then "\n" .. table.concat(humans, " · ") else "")
 		local code = if cs.server ~= nil then cs.server.code else nil
 		codeLine.Visible = code ~= nil

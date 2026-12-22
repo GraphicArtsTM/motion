@@ -1595,8 +1595,8 @@ local TABLE: { [string]: Entry } = {
 	-- §15ф Ф1: «Ожидание игроков»
 	["lobby.waiting"] = { ru = "Ожидание игроков", en = "Waiting for players" },
 	["lobby.seats"] = {
-		ru = "Игроков: %d из %d — остальные места займут боты",
-		en = "Players: %d of %d — bots take the rest",
+		ru = "Мест занято: %d из %d",
+		en = "Seats filled: %d of %d",
 	},
 	["lobby.waitingMore"] = { ru = "ЖДЁМ ЕЩЁ ИГРОКОВ…", en = "WAITING FOR MORE PLAYERS…" },
 	["lobby.startsIn"] = { ru = "СТАРТ ЧЕРЕЗ %d С", en = "STARTING IN %dS" },

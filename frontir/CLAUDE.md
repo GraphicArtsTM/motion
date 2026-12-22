@@ -551,6 +551,8 @@ CI (`.github/workflows/ci.yml`) гоняет StyLua, Selene, luau-lsp analyze (s
   Main `nationSheetTick` на телефоне, флажок → `nationWin.close`). `TargetGuide`: при задаче-городе метки — только
   в выборе (и на старте нет). `NationWindow`: фон непрозрачный (`FrontirStyled`), «Ещё» — `MoreScroll` на месте
   `Main` той же высоты (`NationCard.MoreMinPx`).
+- §15ь Л15: «Ожидание игроков» — занятых мест `LobbyFill.filled(люди, всего, доля отсчёта, matchId)` (чистый,
+  `Render.Lobby.FillFrom / FillTo`) в `LobbyScreen.update`; строка `lobby.seats` — «Мест занято», ники только людей.
 
 ## Звук и музыка (этап 10б)
 - Файлы звуков генерирует `tools/sfx_gen` (`tools/lib/Synth`, `tools/lib/SoundBank`) в `assets/audio`; в игру —
