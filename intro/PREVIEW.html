@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GraphicArts — превью интро</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;background:#000;color:#e8e3ff;font:500 15px/1.4 "Segoe UI",system-ui,sans-serif}
+main{flex:1;min-height:0;display:grid;place-items:center;cursor:pointer}canvas{width:min(100vw,calc((100vh - 64px)*16/9));aspect-ratio:16/9;display:block;background:#07012a}
+footer{height:64px;display:flex;align-items:center;gap:12px;padding:0 20px;background:#0c0240}
+button{font:inherit;color:#e8e3ff;background:#24109a;border:0;border-radius:6px;padding:10px 16px;cursor:pointer;white-space:nowrap}button:hover{background:#3820cc}button:focus-visible,input:focus-visible{outline:2px solid #3de093;outline-offset:2px}
+button[aria-pressed=true]{background:#3de093;color:#07012a}input{flex:1;min-width:60px;accent-color:#3de093}output{font-variant-numeric:tabular-nums;min-width:84px;text-align:right}
+:fullscreen footer{display:none}:fullscreen canvas{width:min(100vw,calc(100vh*16/9))}
+</style></head><body>
+<main id="stage"><canvas id="cv" width="1920" height="1080"></canvas></main>
+<footer><button data-i="0">1 · The Cursor</button><button data-i="1">2 · Player One</button><button id="play">Пауза</button><input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Время"><output id="time"></output><button id="full">Во весь экран</button></footer>
+<script src="src/core.js"></script><script src="src/logo.js"></script><script src="src/intro1.js"></script><script src="src/intro2.js"></script>
+<script>
+const $=(s)=>document.querySelector(s),c=$('#cv').getContext('2d',{alpha:false}),au=GA.intros.map((x)=>{const a=new Audio('audio/'+x.id+'.wav');a.preload='auto';return a});
+let i=0,t=0,on=false,last=0;const tabs=[...document.querySelectorAll('[data-i]')];
+function draw(){c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.fillStyle='#000';c.fillRect(0,0,1920,1080);c.save();GA.intros[i].draw(c,Math.min(t,GA.intros[i].dur-.001));c.restore();$('#seek').value=t/GA.intros[i].dur;$('#time').value=t.toFixed(2)+' / '+GA.intros[i].dur.toFixed(1);tabs.forEach((b,k)=>b.setAttribute('aria-pressed',k===i));$('#play').textContent=on?'Пауза':'Играть'}
+function play(){if(t>=GA.intros[i].dur-.02)t=0;au.forEach((a)=>a.pause());au[i].currentTime=t;on=true;last=performance.now();au[i].play().catch(()=>{});draw()}
+function pause(){on=false;au[i].pause();draw()}
+function loop(n){requestAnimationFrame(loop);if(!on)return;const d=(n-last)/1000;last=n;t+=Math.max(0,d);const a=au[i];if(!a.paused&&!a.ended&&Math.abs(a.currentTime-t)>.045)t=a.currentTime;if(t>=GA.intros[i].dur){t=GA.intros[i].dur;on=false}draw()}
+const toggle=()=>on?pause():play();
+tabs.forEach((b)=>b.onclick=()=>{i=+b.dataset.i;t=0;play()});$('#play').onclick=toggle;$('#stage').onclick=toggle;$('#seek').oninput=(e)=>{t=e.target.value*GA.intros[i].dur;pause()};
+$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+addEventListener('keydown',(e)=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();toggle()}if(e.key==='1'||e.key==='2')tabs[e.key-1].click()});
+t=1.8;draw();t=0;requestAnimationFrame(loop);
+</script></body></html>

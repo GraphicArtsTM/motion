@@ -3,3 +3,7 @@ video/out/stills/
 video/out/frames.mp4
 video/out/music.wav
 video/out/build.log
+intro/node_modules/
+intro/output/
+intro/.node/
+GraphicArts_Intro.zip
