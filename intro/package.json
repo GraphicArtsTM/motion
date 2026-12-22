@@ -1,0 +1,12 @@
+{
+  "name": "graphicarts-intro",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "render": "node render.mjs", "preview": "node render.mjs --preview" },
+  "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "1.1.0",
+    "puppeteer-core": "24.10.0",
+    "three": "0.177.0"
+  }
+}
