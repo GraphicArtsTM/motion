@@ -1,6 +1,12 @@
 # Объявление о релизе (Roblox Community → Create Announcement)
 
-Картинка: `announcement_930x480.png` (в поле Image).
+Картинка (поле Image, все 930×480) — на выбор:
+- `announcement_930x480.png` — кадр матча на карте мира;
+- `v1_battle.png` — танковое сражение на закате (шапка окна боя);
+- `v2_land_air_sea.png` — три панели: суша, небо, море;
+- `v3_missile.png` — пуск ракеты, текст слева;
+- `v4_collage.png` — коллаж из 6 карточек с полосой названия;
+- `v5_map_cards.png` — карта мира и три карточки: фронты, ракеты, десанты.
 Галочка «Send notification to all members» — включить.
 
 ## EN (основной)
